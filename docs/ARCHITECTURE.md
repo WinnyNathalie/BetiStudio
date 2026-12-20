@@ -25,3 +25,7 @@ A v1 .beti file begins with eight ASCII bytes BETI0001 and a big-endian uint32 h
 ## Looks
 
 Database version 2 adds looks and stars alongside the existing project and original stores. Older edits load with zero sharpening. A look uses the v1 recipe format with local identity and category metadata. Favorites are keyed separately so built-ins remain immutable. The recipe dialog previews with the canonical renderer and commits adjustments only on Apply. Sharpening adds a fraction of the difference from the four direct neighbors after sRGB conversion. The outermost pixels and transparent boundaries are skipped.
+
+## Offline production build
+
+After Vite builds, build-offline.mjs generates dist/sw.js with a cache name derived from the worker and the contents of its static asset list. Installation fetches the entire list before activation. The worker uses the standard waiting lifecycle so running editors can finish with their original build. Activation removes obsolete BetiStudio shell caches. Only listed same-origin GET paths and the root page are served from cache. Photo imports, projects and presets continue to use IndexedDB independently.

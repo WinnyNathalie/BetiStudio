@@ -1,3 +1,4 @@
+import { Offline } from "./Offline";
 import { downloadBackup, unpack } from "../backup";
 import { ArchiveRestore, Archive } from "lucide-react";
 import { Looks, Preview, useLooks, useSample } from "./Looks";
@@ -294,6 +295,7 @@ function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
               </div>
             </section>
           )}
+          <Offline />
           <div className="home-footnote">
             <CircleHelp size={15} />
             Projects stay in this browser. Clearing site data or running out of

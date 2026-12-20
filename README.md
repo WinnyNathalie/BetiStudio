@@ -10,6 +10,12 @@ Use Crop to select a ratio or Free. Reduce the frame to reveal position controls
 
 Run `node check-editor.mjs` with Google Chrome installed for the browser smoke test. It uses the bundled sample and an isolated local server.
 
+## Install and work offline
+
+Run `npm run build` followed by `npm run preview` and open the localhost address, or serve the contents of `dist` at the root of a dedicated HTTPS origin. Offline support is disabled in the Vite development server. Wait for **Ready offline** near the bottom of Home before disconnecting. Use **Install BetiStudio** when offered or follow **How to install** in a supported browser. You can also reopen the same address offline without installing.
+
+Projects are scoped to the browser storage and address used to create them. Use a .beti backup when moving between dev, preview and hosted copies. Clearing site data can remove offline access and projects. For updates, open the app online, close all BetiStudio windows and tabs, then reopen it. Run `node check-offline.mjs` after building to verify Chrome installability, offline startup and editing.
+
 ## Back up an editable project
 
 Choose **Back up** on a saved project card or **Export photo > Project backup > Download backup** for the current edit. Keep the downloaded `.beti` file somewhere safe. It contains the original photo with any embedded metadata (including possible location data), the project name and the current adjustments and crop. It is unencrypted. Undo history, presets and favorites stay out of the backup.
