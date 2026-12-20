@@ -1,9 +1,10 @@
+import { detailKeys } from "./detail";
 export const zones = ["shadows", "midtones", "highlights"] as const;
 export type Zone = (typeof zones)[number];
 export const hueKey = (z: Zone) => `${z}Hue` as const;
 export const strengthKey = (z: Zone) => `${z}Strength` as const;
 export const gradingKeys = zones.flatMap((z) => [hueKey(z), strengthKey(z)]);
-export const effectKeys = ["vignette", "grain"] as const;
+export const effectKeys = [...detailKeys, "vignette", "grain"] as const;
 export type Finishing = Record<
   (typeof gradingKeys)[number] | (typeof effectKeys)[number],
   number

@@ -1,3 +1,4 @@
+import { applyDetail } from "./detail";
 import { finishPixels, gradingTable } from "./finishing";
 import { colorTransform, flatColor, type Advanced } from "./color";
 export type BasicAdjustments = {
@@ -122,6 +123,7 @@ export function adjustPixels(
       for (let c = 0; c < 3; c++) data[i + c] += grade[offset + c];
     }
   }
+  applyDetail(data, width, a);
   // Four-neighbour unsharp mask with a single retained source row.
   if (a.sharpening > 0 && width > 2) {
     const stride = width * 4,

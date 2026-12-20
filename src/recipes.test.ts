@@ -15,7 +15,7 @@ it.each([
   "Tint: -101",
   "Sharpening: -1",
   "Brightness: 3\nBrightness: 4",
-  "Texture: 2",
+  "Bloom: 2",
   "{bad",
 ])("rejects invalid input %s", (raw) =>
   expect(() => parseRecipe(raw)).toThrow(),

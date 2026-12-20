@@ -108,6 +108,13 @@ export function AdvancedColor({
   if (mode === "Effects")
     return (
       <div className="advanced">
+        {control("clarity", "Clarity")}
+        {control("texture", "Texture")}
+        {control("dehaze", "Dehaze")}
+        <p>
+          Clarity adjusts midtone contrast. Texture affects fine detail. Lower
+          Dehaze to add mist.
+        </p>
         {control("vignette", "Vignette")}
         <p>
           Use negative values to darken the edges or positive values to brighten

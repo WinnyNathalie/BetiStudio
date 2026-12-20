@@ -1,3 +1,4 @@
+import { gradingKeys } from "./finishing";
 import { curveKeys, hslKeys } from "./color";
 import { basicNeutral, initialEdit, type Edit } from "./engine";
 import { parseRecipe, keys } from "./recipes";
@@ -85,7 +86,9 @@ function validateEdit(value: unknown): Edit {
     edit.adjustments && typeof edit.adjustments === "object"
       ? Object.keys(edit.adjustments).length
       : 0;
-  const fields = [previous, [...previous, ...hslKeys, ...curveKeys], keys].find(
+  const curves = [...previous, ...hslKeys, ...curveKeys];
+  const graded = [...curves, ...gradingKeys, "vignette", "grain"];
+  const fields = [previous, curves, graded, keys].find(
     (list) => list.length === count,
   );
   if (!fields) throw Error(invalid);

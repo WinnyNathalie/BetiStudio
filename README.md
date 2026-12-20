@@ -46,7 +46,15 @@ Open **Color > Tone Curve** and choose RGB or an individual color channel. Drag 
 
 Open **Color > Grading** and select Shadows, Midtones or Highlights. Drag around the wheel to choose a hue and outward to increase strength. The sliders and numeric inputs allow precise adjustments. Reset tone clears the selected range.
 
-Open **Color > Effects** to darken the edges with a negative vignette, brighten them with a positive one, or add monochrome film grain. Grain is repeatable at a given output size.
+Open **Color > Effects** to adjust detail. Clarity changes local contrast in midtones, Texture emphasizes or softens fine structure, and Dehaze reduces the appearance of a light veil. Negative Dehaze adds mist. For a gentle starting point, paste these into Edit Recipe.
+
+    Clarity: +12
+    Texture: +16
+    Dehaze: +5
+
+Run `node check-detail.mjs` after building to verify these controls, undo and persistence in Chrome.
+
+Use Vignette to darken the edges with a negative vignette, brighten them with a positive one, or add monochrome film grain. Grain is repeatable at a given output size.
 
 Presets, recipes, batch processing and project backups include these settings. Run `node check-color.mjs` after building to check preview and PNG pixel values in Chrome.
 
