@@ -12,7 +12,7 @@ try {
     page.setDefaultTimeout(10000);
     await page.goto(server.resolvedUrls.local[0]);
     await page
-      .locator("input[type=file]")
+      .locator("input[accept^=image]")
       .setInputFiles("public/sample/landscape.jpg");
     await expect(page.locator(".editor-name span")).toHaveText(
       "Saved locally",

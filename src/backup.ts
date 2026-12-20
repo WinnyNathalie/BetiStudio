@@ -1,0 +1,171 @@
+import { initialEdit, type Edit } from "./engine";
+import { parseRecipe, keys } from "./recipes";
+
+const magic = "BETI0001";
+const prefixLength = 12;
+const invalid = "Invalid or damaged BetiStudio backup.";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+const types = ["image/jpeg", "image/png", "image/webp"];
+const ratios = [
+  "original",
+  "free",
+  "1:1",
+  "4:5",
+  "3:4",
+  "4:3",
+  "3:2",
+  "2:3",
+  "9:16",
+  "16:9",
+];
+
+function uint32(value: number) {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, value);
+  return bytes;
+}
+// Detect accidental corruption without loading the entire original into memory.
+const table = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let i = 0; i < 8; i++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+  return n;
+});
+async function checksum(blob: Blob) {
+  let crc = 0xffffffff;
+  const reader = blob.stream().getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (let i = 0; i < value.length; i++)
+        crc = table[(crc ^ value[i]) & 255] ^ (crc >>> 8);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return ~crc >>> 0;
+}
+function record(value: unknown, fields: string[]): Record<string, unknown> {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== fields.length ||
+    fields.some((field) => !Object.hasOwn(value, field))
+  )
+    throw Error(invalid);
+  return value as Record<string, unknown>;
+}
+function numberIn(value: unknown, min: number, max: number) {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max
+  )
+    throw Error(invalid);
+  return value;
+}
+function validateEdit(value: unknown): Edit {
+  const edit = record(value, Object.keys(initialEdit()));
+  const frame = record(edit.frame, ["width", "height", "x", "y", "angle"]);
+  const { ratio, rotation, flipX, flipY } = edit;
+  if (
+    typeof ratio !== "string" ||
+    !ratios.includes(ratio) ||
+    typeof rotation !== "number" ||
+    ![0, 90, 180, 270].includes(rotation) ||
+    typeof flipX !== "boolean" ||
+    typeof flipY !== "boolean"
+  )
+    throw Error(invalid);
+  const { adjustments } = parseRecipe(
+    JSON.stringify({
+      schemaVersion: 1,
+      name: "Backup",
+      adjustments: record(edit.adjustments, keys),
+    }),
+  );
+  return {
+    ratio,
+    rotation,
+    flipX,
+    flipY,
+    adjustments: { ...initialEdit().adjustments, ...adjustments },
+    frame: {
+      width: numberIn(frame.width, 5, 100),
+      height: numberIn(frame.height, 5, 100),
+      x: numberIn(frame.x, 0, 100),
+      y: numberIn(frame.y, 0, 100),
+      angle: numberIn(frame.angle, -45, 45),
+    },
+  };
+}
+export async function pack(source: Blob, name: string, edit: Edit) {
+  if (
+    !name.trim() ||
+    name.length > 100 ||
+    !types.includes(source.type) ||
+    !source.size
+  )
+    throw Error("Cannot back up this project.");
+  const header = encoder.encode(
+    JSON.stringify({
+      name,
+      type: source.type,
+      size: source.size,
+      edit: validateEdit(edit),
+    }),
+  );
+  const body = new Blob([magic, uint32(header.length), header, source]);
+  return new Blob([body, uint32(await checksum(body))], {
+    type: "application/octet-stream",
+  });
+}
+export async function unpack(file: Blob) {
+  if (file.size <= prefixLength + 4) throw Error(invalid);
+  const prefix = await file.slice(0, prefixLength).arrayBuffer();
+  if (new TextDecoder().decode(prefix.slice(0, 8)) !== magic)
+    throw Error("Choose a supported BetiStudio .beti backup.");
+  const length = new DataView(prefix).getUint32(8);
+  const start = prefixLength + length;
+  if (length > 16384 || start >= file.size - 4) throw Error(invalid);
+  let data: unknown;
+  try {
+    data = JSON.parse(
+      decoder.decode(await file.slice(prefixLength, start).arrayBuffer()),
+    );
+  } catch {
+    throw Error(invalid);
+  }
+  const { name, type, size, edit } = record(data, [
+    "name",
+    "type",
+    "size",
+    "edit",
+  ]);
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    name.length > 100 ||
+    typeof type !== "string" ||
+    !types.includes(type) ||
+    size !== file.size - start - 4
+  )
+    throw Error(invalid);
+  const validated = validateEdit(edit);
+  const expected = new DataView(await file.slice(-4).arrayBuffer()).getUint32(
+    0,
+  );
+  if ((await checksum(file.slice(0, -4))) !== expected) throw Error(invalid);
+  return { name, source: file.slice(start, -4, type), edit: validated };
+}
+export async function downloadBackup(source: Blob, name: string, edit: Edit) {
+  const blob = await pack(source, name, edit);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name.replace(/[\\/:*?"<>|]/g, "-") + ".beti";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

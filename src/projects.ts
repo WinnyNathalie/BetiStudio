@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { initialEdit, type Edit } from "./engine";
+import { initialEdit, render, type Edit } from "./engine";
 
 export type Project = {
   id: string;
@@ -36,6 +36,7 @@ export async function prepare(
   source: Blob,
   name: string,
   sample: boolean,
+  restored?: Edit,
 ): Promise<Session> {
   if (!["image/jpeg", "image/png", "image/webp"].includes(source.type))
     throw Error("Choose a JPEG, PNG or WebP photo.");
@@ -58,9 +59,9 @@ export async function prepare(
         version: 1,
         updated: Date.now(),
         revision: 0,
-        edit: initialEdit(),
+        edit: restored ?? initialEdit(),
         sample,
-        thumbnail: thumbnail(bitmap),
+        thumbnail: thumbnail(restored ? render(bitmap, restored, 360) : bitmap),
       },
     };
   } finally {

@@ -1,3 +1,5 @@
+import { downloadBackup, unpack } from "../backup";
+import { ArchiveRestore, Archive } from "lucide-react";
 import { Looks, Preview, useLooks, useSample } from "./Looks";
 import type { Look } from "../recipes";
 import {
@@ -52,8 +54,26 @@ type LibraryProps = {
   open: (id: string) => void;
   importPhoto: () => void;
   remove: (item: Project) => void;
+  restore: (file: File) => void;
 };
-function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
+function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState("");
+  const [warning, setWarning] = useState("");
+  async function backup(id: string) {
+    setSaving(id);
+    setWarning("");
+    try {
+      const { source, project } = await reopen(id);
+      await downloadBackup(source, project.name, project.edit);
+    } catch {
+      setWarning(
+        "Cannot read this project or create its backup. Reopen it and retry.",
+      );
+    } finally {
+      setSaving("");
+    }
+  }
   const [library, setLibrary] = useState<Look | "presets" | null>(null);
   const { list } = useLooks();
   const sample = useSample();
@@ -144,6 +164,24 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
               <button className="button primary" onClick={importPhoto}>
                 <Plus size={17} /> Edit photo
               </button>
+              <input
+                hidden
+                ref={picker}
+                type="file"
+                accept=".beti"
+                aria-label="Project backup file"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) restore(file);
+                }}
+              />
+              <button
+                className="button restore-project"
+                onClick={() => picker.current?.click()}
+              >
+                <ArchiveRestore size={17} /> Restore project
+              </button>
               <button className="button" disabled>
                 <Video size={17} /> Edit video{" "}
                 <span className="soon">Later</span>
@@ -167,6 +205,7 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
               )}
             </div>
             {query && !filtered.length && <p>No matching projects.</p>}
+            {warning && <p role="alert">{warning}</p>}
             <div className="project-grid library">
               {visible.map((item) => (
                 <article className="project-card" key={item.id}>
@@ -188,6 +227,15 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
                         </small>
                       </div>
                     </div>
+                  </button>
+                  <button
+                    className="backup-project"
+                    aria-label={"Back up " + item.name}
+                    disabled={!!saving}
+                    onClick={() => void backup(item.id)}
+                  >
+                    <Archive size={15} />
+                    {saving === item.id ? "Preparing…" : "Back up"}
                   </button>
                   <button
                     className="delete-project"
@@ -249,7 +297,8 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
           <div className="home-footnote">
             <CircleHelp size={15} />
             Projects stay in this browser. Clearing site data or running out of
-            space can remove them. Export important photos.
+            space can remove them. Backups include the original photo and its
+            metadata.
           </div>
         </div>
       </main>
@@ -326,6 +375,28 @@ export function Prototype() {
       setBusy(false);
     }
   }
+  async function restore(file: File) {
+    setBusy(true);
+    setError("");
+    try {
+      const { source, name, edit } = await unpack(file);
+      const next = await prepare(source, name, false, edit);
+      try {
+        next.project = await save(next, next.project);
+      } catch (e) {
+        setError(storageError(e));
+        return;
+      }
+      history.replaceState(null, "", "#project=" + next.project.id);
+      setSession(next);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Unable to restore this project.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function remove(item: Project) {
     if (
       !window.confirm(
@@ -378,6 +449,7 @@ export function Prototype() {
             open={open}
             importPhoto={importPhoto}
             remove={remove}
+            restore={restore}
           />
         )
       )}

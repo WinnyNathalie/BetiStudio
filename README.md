@@ -10,6 +10,12 @@ Use Crop to select a ratio or Free. Reduce the frame to reveal position controls
 
 Run `node check-editor.mjs` with Google Chrome installed for the browser smoke test. It uses the bundled sample and an isolated local server.
 
+## Back up an editable project
+
+Choose **Back up** on a saved project card or **Export photo > Project backup > Download backup** for the current edit. Keep the downloaded `.beti` file somewhere safe. It contains the original photo with any embedded metadata (including possible location data), the project name and the current adjustments and crop. It is unencrypted. Undo history, presets and favorites stay out of the backup.
+
+Choose **Home > Restore project** and select the file to open a new local copy, even in another browser. Existing projects are preserved. Run `node check-backup.mjs` with Chrome to test the round trip.
+
 ## Inspect a photo
 
 Pinch on the preview or use the zoom buttons (50-500% of Fit). Drag with a finger or mouse above 100%, or focus the preview and use arrow keys. Fit restores the centered view. Zoom and pan leave crop, history and the exported photo unchanged.

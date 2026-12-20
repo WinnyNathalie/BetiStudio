@@ -1,3 +1,4 @@
+import { downloadBackup } from "../backup";
 import { Looks } from "./Looks";
 import { Sparkles, ClipboardList } from "lucide-react";
 import { useAutosave } from "./useAutosave";
@@ -315,6 +316,18 @@ export function Editor({
         />
       </div>
     );
+  }
+  async function backup() {
+    setBusy(true);
+    setError("");
+    try {
+      await downloadBackup(session.source, autosave.name(), current.current);
+      setExportOpen(false);
+    } catch {
+      setError("Could not create a project backup. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function exportPhoto() {
     if (!bitmap || invalid) return;
@@ -762,6 +775,20 @@ export function Editor({
             aria-labelledby="export-title"
           >
             <h2 id="export-title">Export photo</h2>
+            <details className="backup-option">
+              <summary>Project backup</summary>
+              <p>
+                Includes your original photo, its metadata and editable
+                settings. Restore the .beti file from Home.
+              </p>
+              <button
+                className="button"
+                disabled={busy}
+                onClick={() => void backup()}
+              >
+                Download backup
+              </button>
+            </details>
             <label>
               File name
               <input

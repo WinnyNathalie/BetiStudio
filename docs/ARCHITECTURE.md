@@ -18,6 +18,10 @@ The viewport tracks at most two pointer IDs and bounds the translation to the sc
 
 IndexedDB database BetiStudio v2 stores originals and projects separately, keyed by a random ID. Creation and deletion are atomic. The project record contains schema version, name, last update time, thumbnail, revision and canonical edit instructions. A single writer per editor coalesces pending updates and checks the stored revision in each transaction. The URL fragment identifies the active project on refresh. A stale tab cannot overwrite a newer revision or recreate a deleted project. Export remains available on storage failure.
 
+## Portable projects
+
+A v1 .beti file begins with eight ASCII bytes BETI0001 and a big-endian uint32 header length. The UTF-8 JSON header (up to 16 KiB) stores name, type, size and edit. Original image bytes follow unchanged. The last four bytes store a big-endian CRC-32 over all preceding bytes for accidental damage detection. Restore validates the header, edit ranges and checksum, decodes the photo, renders a thumbnail and atomically stores a fresh project and original under a new ID.
+
 ## Looks
 
 Database version 2 adds looks and stars alongside the existing project and original stores. Older edits load with zero sharpening. A look uses the v1 recipe format with local identity and category metadata. Favorites are keyed separately so built-ins remain immutable. The recipe dialog previews with the canonical renderer and commits adjustments only on Apply. Sharpening adds a fraction of the difference from the four direct neighbors after sRGB conversion. The outermost pixels and transparent boundaries are skipped.

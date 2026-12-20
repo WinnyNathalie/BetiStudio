@@ -409,7 +409,7 @@ select {
   display: block;
 }
 .open-project .project-info {
-  padding-right: 44px;
+  padding-bottom: 8px;
 }
 .open-project .project-info div {
   min-width: 0;
@@ -465,9 +465,7 @@ select {
     padding: 10px;
     min-height: 70px;
   }
-  .open-project .project-info {
-    padding-right: 36px;
-  }
+
   .delete-project {
     bottom: 4px;
     right: 0;
@@ -490,5 +488,62 @@ select {
   }
   .editor-name input {
     font-size: 12px;
+  }
+}
+
+.library article.project-card {
+  display: flex;
+  flex-direction: column;
+}
+.library article .project-info {
+  min-height: 0;
+  padding: 10px 12px;
+}
+.backup-project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 44px);
+  min-height: 44px;
+  padding: 0 11px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: auto;
+}
+.backup-project:hover,
+.delete-project:hover {
+  background: var(--surface);
+}
+.library .delete-project {
+  bottom: 0;
+  right: 0;
+  width: 44px;
+}
+.backup-option {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.backup-option summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 44px;
+}
+@media (max-width: 760px) {
+  .start-actions {
+    flex-wrap: wrap;
+  }
+  .start-actions .restore-project {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 761px) and (max-width: 880px) {
+  .action-row {
+    flex-wrap: wrap;
+    gap: 12px;
   }
 }

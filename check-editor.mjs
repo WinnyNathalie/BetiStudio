@@ -27,7 +27,7 @@ try {
       expect(await fits()).toBeTruthy();
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page
-        .locator("input[type=file]")
+        .locator("input[accept^=image]")
         .setInputFiles("public/sample/landscape.jpg");
       await expect(button("Export photo")).toBeEnabled();
       const pixel = () =>
