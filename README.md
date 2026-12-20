@@ -42,7 +42,13 @@ Expand Histogram in the adjustment panel to see brightness across the entire cro
 
 Choose **Brush > Paint** and drag or tap on the photo. A new selection starts with +0.5 exposure. Size is a percentage of the shorter crop edge. Feather softens the brush edge. Use Erase to subtract from the same mask, or Pan to move and pinch the preview. Show mask displays a pink overlay only in the editor.
 
-Local exposure, contrast, saturation and temperature affect the painted region together. Reset restores default local values. Clear mask removes the strokes. Undo reverses one stroke at a time. The mask follows the photo through cropping and rotation. Backups include it. Presets and recipes contain global adjustments only. Existing masks stay with their individual projects during batch edits.
+Add up to 12 masks using **+ Brush**, **+ Linear** or **+ Radial**. Select a mask from the numbered list to change its settings, disable it for comparison or delete it. Each mask starts at +0.5 exposure. Overlapping adjustments apply in list order.
+
+- For Linear, drag from the fully affected area to where the effect should end.
+- For Radial, drag from the center to the edge of the circle.
+- Drag again to replace the gradient. Feather controls the width of the fade. Invert gradient swaps the affected and protected areas.
+
+Local exposure, contrast, saturation and temperature affect only the selected mask. Reset restores default local values. Clear mask removes that mask's strokes or gradient geometry. Undo reverses one stroke at a time. The mask follows the photo through cropping and rotation. Backups include it. Presets and recipes contain global adjustments only. Existing masks stay with their individual projects during batch edits.
 
 Run `node check-brush.mjs` after building to test pointer and touch input, rotation, persistence and export.
 

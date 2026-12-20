@@ -1,5 +1,5 @@
 import { BrushPanel, useBrush } from "./Brush";
-import { emptyMask } from "../mask";
+
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
 import { curveKeys, hslKeys } from "../color";
@@ -134,6 +134,7 @@ export function Editor({
   const painting =
     tool === "Brush" && panel && !compare && brush.mode !== "Pan";
   const showMask = tool === "Brush" && panel && brush.show && !compare;
+  const selected = showMask ? brush.index : -1;
   const matrix = brush.matrix;
   const clean = useRef<HTMLCanvasElement | null>(null);
   function update(next: Edit) {
@@ -232,6 +233,7 @@ export function Editor({
             matrix.current = transform;
             overlay = layer;
           },
+          selected,
         );
         clean.current = out;
         const target = canvas.current;
@@ -250,7 +252,7 @@ export function Editor({
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [bitmap, edit, compare, showMask, matrix]);
+  }, [bitmap, edit, compare, showMask, matrix, selected]);
 
   useEffect(() => {
     if (!bitmap || compare || edit === session.project.edit) return;
@@ -412,11 +414,7 @@ export function Editor({
   );
   function categoryReset() {
     if (tool === "Brush") {
-      if (current.current.mask)
-        commit({
-          ...current.current,
-          mask: { ...emptyMask, strokes: current.current.mask.strokes },
-        });
+      brush.reset();
       return;
     }
     if (tool === "Crop") {
@@ -634,16 +632,8 @@ export function Editor({
                   controls={brush.controls}
                   begin={begin}
                   end={end}
-                  change={(mask) => update({ ...current.current, mask })}
-                  clear={() =>
-                    commit({
-                      ...current.current,
-                      mask: {
-                        ...(current.current.mask ?? emptyMask),
-                        strokes: [],
-                      },
-                    })
-                  }
+                  change={(mask) => update(brush.replace(mask))}
+                  clear={brush.clear}
                 />
               ) : tool === "Crop" ? (
                 <div className="crop-preview">

@@ -1,4 +1,4 @@
-import { type Mask, applyMask, rasterMask } from "./mask";
+import { type Mask, masksOf, applyMask, rasterMask } from "./mask";
 import { applyDetail } from "./detail";
 import { finishPixels, gradingTable } from "./finishing";
 import { colorTransform, flatColor, type Advanced } from "./color";
@@ -34,6 +34,7 @@ export type Adjustments = BasicAdjustments & Advanced;
 export const neutral: Adjustments = { ...basicNeutral, ...flatColor };
 export type Edit = {
   mask?: Mask;
+  masks?: Mask[];
   adjustments: Adjustments;
   frame: Frame;
   ratio: string;
@@ -199,6 +200,7 @@ export function render(
   upscale = false,
   inspect?: (pixels: Uint8ClampedArray) => void,
   preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
+  selected = -1,
 ): HTMLCanvasElement {
   const crop = geometry(image, edit);
   const { width, height } = outputSize(crop, maxSide, upscale);
@@ -217,23 +219,32 @@ export function render(
   ctx.scale(edit.flipX ? -1 : 1, edit.flipY ? -1 : 1);
   ctx.drawImage(image, -image.width / 2, -image.height / 2);
   const matrix = ctx.getTransform();
-  const overlay =
-    !original && edit.mask?.strokes.length
-      ? rasterMask(edit.mask, matrix, width, height)
-      : undefined;
-  preview?.(matrix, overlay);
+  const masks = original ? [] : masksOf(edit);
+  preview?.(matrix);
   ctx.resetTransform();
   const adjusted = !original && Object.values(edit.adjustments).some(Boolean);
-  if (adjusted || inspect || overlay) {
+  if (adjusted || inspect || masks.length) {
     const pixels = ctx.getImageData(0, 0, width, height);
-    if (adjusted || overlay) {
+    if (adjusted || masks.length) {
       if (adjusted) adjustPixels(pixels.data, edit.adjustments, width);
-      if (overlay && edit.mask)
+      let scratch: HTMLCanvasElement | undefined;
+      for (const [index, mask] of masks.entries()) {
+        if (
+          mask.hidden ||
+          (!mask.strokes.length && !mask.gradient?.points.length)
+        )
+          continue;
+        const layer = rasterMask(mask, matrix, width, height, scratch);
         applyMask(
           pixels.data,
-          overlay.getContext("2d")!.getImageData(0, 0, width, height).data,
-          edit.mask,
+          layer.getContext("2d")!.getImageData(0, 0, width, height).data,
+          mask,
         );
+        if (index === selected && preview) {
+          preview(matrix, layer);
+          scratch = undefined;
+        } else scratch = layer;
+      }
       ctx.putImageData(pixels, 0, 0);
     }
     inspect?.(pixels.data);

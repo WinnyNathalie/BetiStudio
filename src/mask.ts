@@ -12,7 +12,42 @@ export const localControls = {
 };
 export type LocalKey = keyof typeof localControls;
 export const localKeys = Object.keys(localControls) as LocalKey[];
-export type Mask = Record<LocalKey, number> & { strokes: Stroke[] };
+export type Gradient = {
+  kind: "Linear" | "Radial";
+  points: number[];
+  invert: boolean;
+  feather: number;
+};
+export type Mask = Record<LocalKey, number> & {
+  strokes: Stroke[];
+  gradient?: Gradient;
+  hidden?: boolean;
+};
+export const maxMasks = 12;
+export function masksOf(edit: { mask?: Mask; masks?: Mask[] }) {
+  return edit.masks ?? (edit.mask ? [edit.mask] : []);
+}
+export function drawGradient(
+  ctx: CanvasRenderingContext2D,
+  g: Gradient,
+  transform: DOMMatrix,
+) {
+  const [x, y, u, v] = g.points;
+  const a = transform.transformPoint({ x, y }),
+    b = transform.transformPoint({ x: u, y: v });
+  const radius = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!radius) return;
+  const gradient =
+    g.kind === "Linear"
+      ? ctx.createLinearGradient(a.x, a.y, b.x, b.y)
+      : ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius);
+  const solid = "#ff3961",
+    clear = "#ff396100";
+  gradient.addColorStop(1 - g.feather / 100, g.invert ? clear : solid);
+  gradient.addColorStop(1, g.invert ? solid : clear);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+}
 export const emptyMask: Mask = {
   exposure: 0.5,
   contrast: 0,
@@ -33,12 +68,13 @@ export function rasterMask(
   transform: DOMMatrix,
   width: number,
   height: number,
+  layer = document.createElement("canvas"),
 ) {
-  const layer = document.createElement("canvas");
   layer.width = width;
   layer.height = height;
   const ctx = layer.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw Error("Mask unavailable.");
+  if (mask.gradient?.points.length) drawGradient(ctx, mask.gradient, transform);
   ctx.setTransform(transform);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";

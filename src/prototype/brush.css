@@ -16,7 +16,7 @@
   display: block;
   margin: 12px 0;
 }
-.brush-panel > label input {
+.brush-panel > label input[type="range"] {
   display: block;
   width: 100%;
   accent-color: var(--navy);
@@ -47,7 +47,30 @@
     padding: 4px 1px;
     font-size: 10px;
   }
-  .brush-panel > label input {
+  .brush-panel > label input[type="range"] {
     min-height: 32px;
   }
+}
+
+.brush-panel select {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font: inherit;
+}
+.brush-panel .mask-add button {
+  padding: 0 3px;
+  font-size: 11px;
+}
+.brush-panel input[type="checkbox"] {
+  accent-color: var(--navy);
+  vertical-align: middle;
+}
+.mask-heading {
+  margin-top: 14px;
+  font-size: 13px;
 }

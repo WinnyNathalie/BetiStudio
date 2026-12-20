@@ -1,6 +1,10 @@
 import { useRef, useState, type PointerEvent, type RefObject } from "react";
 import {
   emptyMask,
+  masksOf,
+  maxMasks,
+  drawGradient,
+  type Gradient,
   localKeys,
   localControls,
   maxPoints,
@@ -28,7 +32,53 @@ export function useBrush(
   const active = useRef<{ id: number; stroke: Stroke; limit: number } | null>(
     null,
   );
-  const mask = edit.mask ?? emptyMask;
+  const [selection, setSelection] = useState(0);
+  const masks = masksOf(edit);
+  const index = Math.max(0, Math.min(selection, masks.length - 1));
+  const mask = masks[index] ?? emptyMask;
+  function withMasks(next: Mask[]) {
+    const result = { ...edit, masks: next };
+    delete result.mask;
+    return result;
+  }
+  function replace(next: Mask) {
+    const copy = masks.slice();
+    copy[index] = next;
+    return withMasks(copy);
+  }
+  function select(i: number) {
+    setSelection(i);
+    setMode("Paint");
+    setNotice("");
+  }
+  function add(kind: "Brush" | Gradient["kind"]) {
+    if (masks.length >= maxMasks) return;
+    const next: Mask = { ...emptyMask };
+    if (kind !== "Brush")
+      next.gradient = { kind, feather: 100, points: [], invert: false };
+    commit(withMasks([...masks, next]));
+    select(masks.length);
+  }
+  function remove() {
+    commit(withMasks(masks.filter((_, i) => i !== index)));
+    select(Math.max(0, index - 1));
+  }
+  function reset() {
+    if (masks.length)
+      commit(replace({ ...mask, ...emptyMask, strokes: mask.strokes }));
+  }
+  function clear() {
+    commit(
+      replace({
+        ...mask,
+        strokes: [],
+        ...(mask.gradient
+          ? { gradient: { ...mask.gradient, points: [] } }
+          : {}),
+      }),
+    );
+  }
+  const base = useRef<HTMLCanvasElement | null>(null);
   function append(e: Gesture) {
     const target = canvas.current,
       drag = active.current;
@@ -38,12 +88,41 @@ export function useBrush(
       y = ((e.clientY - rect.top) * target.height) / rect.height;
     const { stroke } = drag;
     const { points } = stroke;
-    if (points.length / 2 >= drag.limit) {
+    if (!mask.gradient && points.length / 2 >= drag.limit) {
       setNotice("Point limit reached. Undo a stroke to continue.");
       return;
     }
     const inv = matrix.current.inverse();
     const point = inv.transformPoint({ x, y });
+    if (mask.gradient) {
+      if (!points.length) points.push(point.x, point.y);
+      points[2] = point.x;
+      points[3] = point.y;
+      const ctx = target.getContext("2d")!;
+      if (base.current) {
+        ctx.clearRect(0, 0, target.width, target.height);
+        ctx.drawImage(base.current, 0, 0);
+      }
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      drawGradient(ctx, { ...mask.gradient, points }, matrix.current);
+      ctx.restore();
+      const start = matrix.current.transformPoint({
+        x: points[0],
+        y: points[1],
+      });
+      ctx.save();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "#000";
+      ctx.shadowBlur = 4;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const last = points.length
       ? matrix.current.transformPoint({
           x: points[points.length - 2],
@@ -68,12 +147,24 @@ export function useBrush(
   function finish(e: Gesture) {
     const drag = active.current;
     if (!drag || drag.id !== e.pointerId) return;
+    if (mask.gradient && e.type === "pointerup") append(e);
     active.current = null;
-    if (drag.stroke.points.length)
-      commit({
-        ...edit,
-        mask: { ...mask, strokes: [...mask.strokes, drag.stroke] },
-      });
+    if (mask.gradient) {
+      const points = drag.stroke.points;
+      if (
+        points.length === 4 &&
+        Math.hypot(points[2] - points[0], points[3] - points[1]) > 0.001
+      ) {
+        commit(replace({ ...mask, gradient: { ...mask.gradient, points } }));
+      } else setNotice("Drag across the photo to define the gradient.");
+      if (base.current && canvas.current) {
+        const ctx = canvas.current.getContext("2d")!;
+        ctx.clearRect(0, 0, canvas.current.width, canvas.current.height);
+        ctx.drawImage(base.current, 0, 0);
+      }
+      base.current = null;
+    } else if (drag.stroke.points.length)
+      commit(replace({ ...mask, strokes: [...mask.strokes, drag.stroke] }));
   }
   const events = {
     onPointerDown(e: Gesture) {
@@ -86,12 +177,17 @@ export function useBrush(
         e.button !== 0
       )
         return;
-      const limit = maxPoints - pointCount(mask.strokes);
-      if (limit <= 0 || mask.strokes.length >= maxStrokes) {
+      if (mask.hidden) {
+        setNotice("Show this mask before editing it.");
+        return;
+      }
+      const strokes = masks.flatMap((m) => m.strokes);
+      const limit = maxPoints - pointCount(strokes);
+      if (!mask.gradient && (limit <= 0 || strokes.length >= maxStrokes)) {
         setNotice("Mask limit reached. Undo or clear the mask.");
         return;
       }
-      if (mode === "Erase" && !mask.strokes.length) {
+      if (!mask.gradient && mode === "Erase" && !mask.strokes.length) {
         setNotice("Paint a selection before erasing.");
         return;
       }
@@ -99,6 +195,12 @@ export function useBrush(
       const scale = Math.hypot(matrix.current.a, matrix.current.b);
       const diameter =
         (Math.min(target.width, target.height) * size) / 100 / scale;
+      if (mask.gradient) {
+        base.current = document.createElement("canvas");
+        base.current.width = target.width;
+        base.current.height = target.height;
+        base.current.getContext("2d")!.drawImage(target, 0, 0);
+      }
       e.currentTarget.setPointerCapture(e.pointerId);
       active.current = {
         id: e.pointerId,
@@ -114,10 +216,23 @@ export function useBrush(
   };
   return {
     matrix,
+    index,
+    replace,
+    reset,
+    clear,
     events,
     mode,
     show,
     controls: {
+      index,
+      masks,
+      select,
+      add,
+      remove,
+      save: (next: Mask) => {
+        setNotice("");
+        commit(replace(next));
+      },
       mode,
       setMode,
       size,
@@ -156,45 +271,152 @@ export function BrushPanel({
     setShow,
     notice,
     mask,
+    index,
+    masks,
+    select,
+    add,
+    remove,
+    save,
   } = controls;
+  const gradient = mask.gradient;
   return (
     <div className="brush-panel">
+      <div className="mask-heading">
+        <strong>
+          Masks · {masks.length}/{maxMasks}
+        </strong>
+      </div>
+      <div className="color-tabs mask-add">
+        {(["Brush", "Linear", "Radial"] as const).map((kind) => (
+          <button
+            key={kind}
+            disabled={masks.length >= maxMasks}
+            aria-label={"Add " + kind.toLowerCase() + " mask"}
+            onClick={() => add(kind)}
+          >
+            + {kind}
+          </button>
+        ))}
+      </div>
+      {masks.length > 0 && (
+        <>
+          <select
+            aria-label="Active mask"
+            value={index}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            {masks.map((m, i) => (
+              <option key={i} value={i}>
+                {i + 1}. {m.gradient?.kind ?? "Brush"}
+                {m.hidden ? " · Hidden" : ""}
+              </option>
+            ))}
+          </select>
+          <div className="brush-actions">
+            <button
+              className="reset-link"
+              onClick={() => {
+                save({ ...mask, hidden: !mask.hidden });
+              }}
+            >
+              {mask.hidden ? "Enable mask" : "Disable mask"}
+            </button>
+            <button className="reset-link" onClick={remove}>
+              Delete mask
+            </button>
+          </div>
+        </>
+      )}
       <div className="color-tabs">
-        {(["Paint", "Erase", "Pan"] as const).map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-            {m}
+        {(gradient
+          ? (["Paint", "Pan"] as const)
+          : (["Paint", "Erase", "Pan"] as const)
+        ).map((m) => (
+          <button
+            key={m}
+            aria-pressed={
+              mode === m || (gradient && mode === "Erase" && m === "Paint")
+            }
+            onClick={() => setMode(m)}
+          >
+            {gradient && m === "Paint" ? "Draw gradient" : m}
           </button>
         ))}
       </div>
       <p>
         {mode === "Pan"
           ? "Drag or pinch to move and zoom."
-          : "Brush over the photo to " +
-            (mode === "Paint"
-              ? "select an area."
-              : "remove part of the selection.")}
+          : gradient
+            ? gradient.kind === "Linear"
+              ? "Drag from full effect to zero. Drag again to redraw."
+              : "Drag from the center to the outer edge. Drag again to redraw."
+            : "Brush over the photo to " +
+              (mode === "Paint"
+                ? "select an area."
+                : "remove part of the selection.")}
       </p>
       {notice && <p role="alert">{notice}</p>}
-      <label>
-        Size · {size}%
-        <input
-          type="range"
-          min="1"
-          max="75"
-          value={size}
-          onChange={(e) => setSize(+e.target.value)}
-        />
-      </label>
-      <label>
-        Feather · {feather}%
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={feather}
-          onChange={(e) => setFeather(+e.target.value)}
-        />
-      </label>
+      {gradient ? (
+        <>
+          <label>
+            Feather · {gradient.feather}%
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={gradient.feather}
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onKeyDown={begin}
+              onKeyUp={end}
+              onBlur={end}
+              onChange={(e) =>
+                change({
+                  ...mask,
+                  gradient: { ...gradient, feather: Number(e.target.value) },
+                })
+              }
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={gradient.invert}
+              onChange={() =>
+                save({
+                  ...mask,
+                  gradient: { ...gradient, invert: !gradient.invert },
+                })
+              }
+            />{" "}
+            Invert gradient
+          </label>
+        </>
+      ) : (
+        <>
+          <label>
+            Size · {size}%
+            <input
+              type="range"
+              min="1"
+              max="75"
+              value={size}
+              onChange={(e) => setSize(+e.target.value)}
+            />
+          </label>
+          <label>
+            Feather · {feather}%
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={feather}
+              onChange={(e) => setFeather(+e.target.value)}
+            />
+          </label>
+        </>
+      )}
       <div className="brush-actions">
         <label>
           <input
@@ -206,7 +428,7 @@ export function BrushPanel({
         </label>
         <button
           className="reset-link"
-          disabled={!mask.strokes.length}
+          disabled={!mask.strokes.length && !gradient?.points.length}
           onClick={clear}
         >
           Clear mask

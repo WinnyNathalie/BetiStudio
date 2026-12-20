@@ -36,3 +36,35 @@ it("retains stroke geometry when applying a recipe and restoring a backup", asyn
   stroke.points.push(1);
   await expect(pack(image, "Brush", edit)).rejects.toThrow();
 });
+
+it("validates and restores multiple gradients with separate settings", async () => {
+  const gradient = {
+    kind: "Linear" as const,
+    points: [1, 2, 10, 40],
+    invert: false,
+    feather: 60,
+  };
+  const edit = {
+    ...initialEdit(),
+    masks: [
+      { ...emptyMask, gradient, hidden: true },
+      {
+        ...emptyMask,
+        exposure: -1,
+        gradient: { ...gradient, kind: "Radial" as const, invert: true },
+      },
+    ],
+  };
+  const photo = new Blob(["sample"], { type: "image/png" });
+  const restored = await unpack(await pack(photo, "Mixed", edit));
+  expect(restored.edit).toEqual(edit);
+  expect(
+    applyBatch(edit, {
+      recipe: parseRecipe("Contrast: 20"),
+      merge: false,
+      intensity: 100,
+    }).masks,
+  ).toEqual(edit.masks);
+  gradient.points.pop();
+  await expect(pack(photo, "Mixed", edit)).rejects.toThrow();
+});

@@ -76,7 +76,11 @@ try {
       await page.getByLabel("Show mask").check();
       await expect.poll(() => pixel(200, 100)).not.toEqual(edited);
       await button("Export photo").click();
-      await page.locator("select").first().selectOption("image/png");
+      await page
+        .getByRole("dialog")
+        .locator("select")
+        .first()
+        .selectOption("image/png");
       const pending = page.waitForEvent("download");
       await button("Download").click();
       const out = await readFile(await (await pending).path());
@@ -94,9 +98,52 @@ try {
       ).toEqual(edited);
       await button("Clear mask").click();
       await expect.poll(() => pixel(200, 100)).toEqual(base);
+      await page.getByLabel("Show mask").uncheck();
+      const drag = async (from, to) => {
+        const rect = await canvas.boundingBox();
+        await page.mouse.move(
+          rect.x + rect.width * from,
+          rect.y + rect.height / 2,
+        );
+        await page.mouse.down();
+        await page.mouse.move(
+          rect.x + rect.width * to,
+          rect.y + rect.height / 2,
+          { steps: 5 },
+        );
+        await page.mouse.up();
+      };
+      await button("Add linear mask").click();
+      await drag(0.25, 0.75);
+      await expect.poll(() => pixel(40)).toEqual(edited);
+      expect(await pixel(360)).toEqual(base);
+      await page.getByLabel("Invert gradient").check();
+      await expect.poll(() => pixel(360)).toEqual(edited);
+      await button("Add radial mask").click();
+      const exposure = page.getByLabel("Local exposure value");
+      await exposure.fill("-1");
+      await exposure.blur();
+      await drag(0.5, 0.7);
+      await expect.poll(async () => (await pixel(200))[0]).toBeLessThan(110);
+      expect(await pixel(360)).toEqual(edited);
+      await button("Disable mask").click();
+      await expect.poll(async () => (await pixel(200))[0]).toBeGreaterThan(130);
+      await button("Enable mask").click();
+      await page.getByLabel("Active mask").selectOption("1");
+      await expect(exposure).toHaveValue("0.5");
+      await button("Delete mask").click();
+      await expect.poll(() => pixel(360)).toEqual(base);
+      await button("Undo").click();
+      await expect.poll(() => pixel(360)).toEqual(edited);
+      await expect(page.locator(".editor-name span")).toHaveText(
+        "Saved locally",
+      );
+      await page.reload();
+      await expect.poll(() => pixel(360)).toEqual(edited);
+      expect((await pixel(200))[0]).toBeLessThan(110);
       expect(errors).toEqual([]);
       console.log(
-        "Brush, erase, undo, rotation, reload, overlay and PNG passed",
+        "Brush, erase, undo, rotation, reload, overlay, PNG, multiple masks and gradients passed",
         width,
       );
       await page.close();

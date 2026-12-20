@@ -1,5 +1,7 @@
 import {
   emptyMask,
+  maxMasks,
+  pointCount,
   localKeys,
   localControls,
   maxPoints,
@@ -78,12 +80,37 @@ function numberIn(value: unknown, min: number, max: number) {
 }
 const headerLimit = 4 * 1024 * 1024;
 function validateMask(value: unknown) {
-  const raw = record(value, Object.keys(emptyMask));
+  const fields = Object.keys(emptyMask);
+  for (const key of ["gradient", "hidden"])
+    if (value && typeof value === "object" && Object.hasOwn(value, key))
+      fields.push(key);
+  const raw = record(value, fields);
   if (!Array.isArray(raw.strokes) || raw.strokes.length > maxStrokes)
     throw Error(invalid);
   const mask: Mask = { ...emptyMask, strokes: [] };
   for (const key of localKeys)
     mask[key] = numberIn(raw[key], -localControls[key], localControls[key]);
+  if ("hidden" in raw) {
+    if (typeof raw.hidden !== "boolean") throw Error(invalid);
+    mask.hidden = raw.hidden;
+  }
+  if ("gradient" in raw) {
+    const g = record(raw.gradient, ["kind", "points", "invert", "feather"]);
+    if (
+      (g.kind !== "Linear" && g.kind !== "Radial") ||
+      typeof g.invert !== "boolean" ||
+      !Array.isArray(g.points) ||
+      ![0, 4].includes(g.points.length) ||
+      raw.strokes.length
+    )
+      throw Error(invalid);
+    mask.gradient = {
+      kind: g.kind,
+      points: g.points.map((n) => numberIn(n, -80000000, 80000000)),
+      invert: g.invert,
+      feather: numberIn(g.feather, 0, 100),
+    };
+  }
   let remaining = maxPoints;
   for (const item of raw.strokes) {
     const { points, diameter, feather, erase } = record(item, [
@@ -114,7 +141,20 @@ function validateEdit(value: unknown): Edit {
   const names = Object.keys(initialEdit());
   if (value && typeof value === "object" && Object.hasOwn(value, "mask"))
     names.push("mask");
+  if (value && typeof value === "object" && Object.hasOwn(value, "masks")) {
+    if (names.includes("mask")) throw Error(invalid);
+    names.push("masks");
+  }
   const edit = record(value, names);
+  let masks: Mask[] | undefined;
+  if ("masks" in edit) {
+    if (!Array.isArray(edit.masks) || edit.masks.length > maxMasks)
+      throw Error(invalid);
+    masks = edit.masks.map(validateMask);
+    const strokes = masks.flatMap((m) => m.strokes);
+    if (strokes.length > maxStrokes || pointCount(strokes) > maxPoints)
+      throw Error(invalid);
+  }
   const frame = record(edit.frame, ["width", "height", "x", "y", "angle"]);
   const { ratio, rotation, flipX, flipY } = edit;
   if (
@@ -145,6 +185,7 @@ function validateEdit(value: unknown): Edit {
     }),
   );
   return {
+    ...(masks ? { masks } : {}),
     ...(Object.hasOwn(edit, "mask") ? { mask: validateMask(edit.mask) } : {}),
     ratio,
     rotation,
