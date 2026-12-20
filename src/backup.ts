@@ -1,3 +1,11 @@
+import {
+  emptyMask,
+  localKeys,
+  localControls,
+  maxPoints,
+  maxStrokes,
+  type Mask,
+} from "./mask";
 import { gradingKeys } from "./finishing";
 import { curveKeys, hslKeys } from "./color";
 import { basicNeutral, initialEdit, type Edit } from "./engine";
@@ -68,8 +76,45 @@ function numberIn(value: unknown, min: number, max: number) {
     throw Error(invalid);
   return value;
 }
+const headerLimit = 4 * 1024 * 1024;
+function validateMask(value: unknown) {
+  const raw = record(value, Object.keys(emptyMask));
+  if (!Array.isArray(raw.strokes) || raw.strokes.length > maxStrokes)
+    throw Error(invalid);
+  const mask: Mask = { ...emptyMask, strokes: [] };
+  for (const key of localKeys)
+    mask[key] = numberIn(raw[key], -localControls[key], localControls[key]);
+  let remaining = maxPoints;
+  for (const item of raw.strokes) {
+    const { points, diameter, feather, erase } = record(item, [
+      "points",
+      "diameter",
+      "feather",
+      "erase",
+    ]);
+    if (
+      typeof erase !== "boolean" ||
+      !Array.isArray(points) ||
+      !points.length ||
+      points.length % 2 ||
+      points.length > remaining * 2
+    )
+      throw Error(invalid);
+    remaining -= points.length / 2;
+    mask.strokes.push({
+      erase,
+      diameter: numberIn(diameter, 0.001, 80000000),
+      feather: numberIn(feather, 0, 100),
+      points: points.map((n) => numberIn(n, -80000000, 80000000)),
+    });
+  }
+  return mask;
+}
 function validateEdit(value: unknown): Edit {
-  const edit = record(value, Object.keys(initialEdit()));
+  const names = Object.keys(initialEdit());
+  if (value && typeof value === "object" && Object.hasOwn(value, "mask"))
+    names.push("mask");
+  const edit = record(value, names);
   const frame = record(edit.frame, ["width", "height", "x", "y", "angle"]);
   const { ratio, rotation, flipX, flipY } = edit;
   if (
@@ -100,6 +145,7 @@ function validateEdit(value: unknown): Edit {
     }),
   );
   return {
+    ...(Object.hasOwn(edit, "mask") ? { mask: validateMask(edit.mask) } : {}),
     ratio,
     rotation,
     flipX,
@@ -130,6 +176,7 @@ export async function pack(source: Blob, name: string, edit: Edit) {
       edit: validateEdit(edit),
     }),
   );
+  if (header.length > headerLimit) throw Error(invalid);
   const body = new Blob([magic, uint32(header.length), header, source]);
   return new Blob([body, uint32(await checksum(body))], {
     type: "application/octet-stream",
@@ -142,7 +189,7 @@ export async function unpack(file: Blob) {
     throw Error("Choose a supported BetiStudio .beti backup.");
   const length = new DataView(prefix).getUint32(8);
   const start = prefixLength + length;
-  if (length > 16384 || start >= file.size - 4) throw Error(invalid);
+  if (length > headerLimit || start >= file.size - 4) throw Error(invalid);
   let data: unknown;
   try {
     data = JSON.parse(

@@ -1,3 +1,5 @@
+import { BrushPanel, useBrush } from "./Brush";
+import { emptyMask } from "../mask";
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
 import { curveKeys, hslKeys } from "../color";
@@ -11,6 +13,7 @@ import { Histogram } from "./Histogram";
 import { histogram } from "../histogram";
 import { useEffect, useRef, useState } from "react";
 import {
+  Brush,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
@@ -48,7 +51,7 @@ const colorModes = [
   "Grading",
   "Effects",
 ] as const;
-type Tool = "Light" | "Color" | "Crop";
+type Tool = "Light" | "Color" | "Crop" | "Brush";
 type Adjustment = keyof Adjustments;
 const fields: Record<"Light" | "Color", Adjustment[]> = {
   Light: [
@@ -66,6 +69,7 @@ const tools = [
   { name: "Light" as Tool, icon: Sun },
   { name: "Color" as Tool, icon: SlidersHorizontal },
   { name: "Crop" as Tool, icon: Crop },
+  { name: "Brush" as Tool, icon: Brush },
 ];
 const label = (key: string) => key.charAt(0).toUpperCase() + key.slice(1);
 function IconButton({
@@ -126,6 +130,12 @@ export function Editor({
     current = useRef(edit),
     transaction = useRef<Edit | null>(null);
   const viewport = useViewport(canvas);
+  const brush = useBrush(canvas, commit, edit);
+  const painting =
+    tool === "Brush" && panel && !compare && brush.mode !== "Pan";
+  const showMask = tool === "Brush" && panel && brush.show && !compare;
+  const matrix = brush.matrix;
+  const clean = useRef<HTMLCanvasElement | null>(null);
   function update(next: Edit) {
     current.current = next;
     setEdit(next);
@@ -210,26 +220,43 @@ export function Editor({
     if (!bitmap || !canvas.current) return;
     const id = requestAnimationFrame(() => {
       try {
-        const out = render(bitmap, edit, 1200, compare, false, (pixels) =>
-          setTones(histogram(pixels)),
+        let overlay: HTMLCanvasElement | undefined;
+        const out = render(
+          bitmap,
+          edit,
+          1200,
+          compare,
+          false,
+          (pixels) => setTones(histogram(pixels)),
+          (transform, layer) => {
+            matrix.current = transform;
+            overlay = layer;
+          },
         );
+        clean.current = out;
         const target = canvas.current;
         if (!target) return;
         target.width = out.width;
         target.height = out.height;
-        target.getContext("2d")?.drawImage(out, 0, 0);
+        const ctx = target.getContext("2d")!;
+        ctx.drawImage(out, 0, 0);
+        if (showMask && overlay) {
+          ctx.globalAlpha = 0.5;
+          ctx.drawImage(overlay, 0, 0);
+          ctx.globalAlpha = 1;
+        }
       } catch {
         setError("Could not render the photo. Try a smaller image.");
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [bitmap, edit, compare]);
+  }, [bitmap, edit, compare, showMask, matrix]);
 
   useEffect(() => {
     if (!bitmap || compare || edit === session.project.edit) return;
     const timer = setTimeout(() => {
-      if (canvas.current && current.current === edit)
-        autosave.change({ thumbnail: thumbnail(canvas.current) });
+      if (clean.current && current.current === edit)
+        autosave.change({ thumbnail: thumbnail(clean.current) });
     }, 450);
     return () => clearTimeout(timer);
   }, [edit, bitmap, compare, session]);
@@ -384,6 +411,14 @@ export function Editor({
     </>
   );
   function categoryReset() {
+    if (tool === "Brush") {
+      if (current.current.mask)
+        commit({
+          ...current.current,
+          mask: { ...emptyMask, strokes: current.current.mask.strokes },
+        });
+      return;
+    }
     if (tool === "Crop") {
       commit({
         ...current.current,
@@ -530,7 +565,9 @@ export function Editor({
             role="group"
             aria-label="Photo viewport"
             data-zoomed={viewport.zoom > 100}
+            data-painting={painting}
             {...viewport.events}
+            {...(painting ? brush.events : {})}
           >
             <canvas
               ref={canvas}
@@ -592,7 +629,23 @@ export function Editor({
                   ))}
                 </div>
               )}
-              {tool === "Crop" ? (
+              {tool === "Brush" ? (
+                <BrushPanel
+                  controls={brush.controls}
+                  begin={begin}
+                  end={end}
+                  change={(mask) => update({ ...current.current, mask })}
+                  clear={() =>
+                    commit({
+                      ...current.current,
+                      mask: {
+                        ...(current.current.mask ?? emptyMask),
+                        strokes: [],
+                      },
+                    })
+                  }
+                />
+              ) : tool === "Crop" ? (
                 <div className="crop-preview">
                   <h3>Aspect ratio</h3>
                   <div className="ratios">

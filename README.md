@@ -38,6 +38,14 @@ Pinch on the preview or use the zoom buttons (50-500% of Fit). Drag with a finge
 
 Expand Histogram in the adjustment panel to see brightness across the entire cropped preview. Black and White show the percentages at the two ends of the scale. Compare switches both the preview and the chart to original color.
 
+## Brush and selective editing
+
+Choose **Brush > Paint** and drag or tap on the photo. A new selection starts with +0.5 exposure. Size is a percentage of the shorter crop edge. Feather softens the brush edge. Use Erase to subtract from the same mask, or Pan to move and pinch the preview. Show mask displays a pink overlay only in the editor.
+
+Local exposure, contrast, saturation and temperature affect the painted region together. Reset restores default local values. Clear mask removes the strokes. Undo reverses one stroke at a time. The mask follows the photo through cropping and rotation. Backups include it. Presets and recipes contain global adjustments only. Existing masks stay with their individual projects during batch edits.
+
+Run `node check-brush.mjs` after building to test pointer and touch input, rotation, persistence and export.
+
 ## Advanced color
 
 Open **Color > HSL** and choose a swatch. Shift hue by up to 60 degrees or adjust saturation and luminance from -100 to 100. Neighboring ranges blend. A dot marks an edited range. Reset range clears one swatch, while Reset clears the active tab.

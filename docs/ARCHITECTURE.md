@@ -20,7 +20,7 @@ IndexedDB database BetiStudio v2 stores originals and projects separately, keyed
 
 ## Portable projects
 
-A v1 .beti file begins with eight ASCII bytes BETI0001 and a big-endian uint32 header length. The UTF-8 JSON header (up to 16 KiB) stores name, type, size and edit. Original image bytes follow unchanged. The last four bytes store a big-endian CRC-32 over all preceding bytes for accidental damage detection. Restore validates the header, edit ranges and checksum, decodes the photo, renders a thumbnail and atomically stores a fresh project and original under a new ID.
+A v1 .beti file begins with eight ASCII bytes BETI0001 and a big-endian uint32 header length. The UTF-8 JSON header (up to 4 MiB including optional brush strokes) stores name, type, size and edit. Original image bytes follow unchanged. The last four bytes store a big-endian CRC-32 over all preceding bytes for accidental damage detection. Restore validates the header, edit ranges and checksum, decodes the photo, renders a thumbnail and atomically stores a fresh project and original under a new ID.
 
 ## Looks
 
@@ -41,3 +41,7 @@ After basic adjustments and sRGB conversion, the HSL mixer blends neighboring ra
 Three-way grading follows the curves. A 256-entry table combines luma-compensated tint offsets with smooth, overlapping shadow, midtone and highlight weights. The effect fades at black and white. After sharpening, a normalized elliptical vignette and fixed-seed monochrome grain operate on the final crop. All stages preserve alpha.
 
 Before sharpening, Dehaze estimates a neutral veil from the lowest RGB channel. Negative values blend toward white. Texture uses the difference between luminance and a fine local mean. Clarity compares fine and broad means with extra midtone weight. Both suppress large differences to limit halos. Alpha-weighted moving sums ignore transparent neighbors, and the window radii scale with the output long edge.
+
+## Brush mask
+
+A project may hold one mask with local adjustment values and ordered paint and erase strokes. The editor maps pointer coordinates through the inverse canvas transform to source pixels relative to the photo center. Rendering replays those strokes through the crop transform at the requested resolution, then blends local corrections using coverage alpha. Feathered strokes use nested rounded paths. The editor composites the optional selection overlay after histogram calculation and thumbnail capture. The export renderer never draws this overlay.
