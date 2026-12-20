@@ -1,3 +1,4 @@
+import { gradeHue } from "./finishing";
 import { bounds } from "./color";
 import { neutral, type Adjustments } from "./engine";
 export type Recipe = {
@@ -87,7 +88,9 @@ export function applyValues(
     const v = patch[k];
     if (v !== undefined)
       result[k] =
-        intensity === 100 ? v : Number(((v * intensity) / 100).toFixed(4));
+        intensity === 100 || (intensity > 0 && gradeHue(k))
+          ? v
+          : Number(((v * intensity) / 100).toFixed(4));
   }
   return result;
 }

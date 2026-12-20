@@ -1,3 +1,4 @@
+import { type Finishing, gradingKeys, effectKeys, gradeHue } from "./finishing";
 export const bands = {
   red: 0,
   orange: 30,
@@ -35,18 +36,18 @@ export const hslKeys = colors.flatMap((b) => axes.map((a) => hslKey(b, a)));
 export const curveKeys = channels.flatMap((c) =>
   points.map((p) => curveKey(c, p)),
 );
-export type Advanced = Record<
-  (typeof hslKeys)[number] | (typeof curveKeys)[number],
-  number
->;
+export type Advanced = Finishing &
+  Record<(typeof hslKeys)[number] | (typeof curveKeys)[number], number>;
 export const flatColor = Object.fromEntries(
-  [...hslKeys, ...curveKeys].map((k) => [k, 0]),
+  [...hslKeys, ...curveKeys, ...gradingKeys, ...effectKeys].map((k) => [k, 0]),
 ) as Advanced;
 
 // Curve values are offsets, so zero and 0% preset strength are always identity.
 export function bounds(key: string) {
   if (key === "exposure") return [-3, 3];
-  if (key === "sharpening") return [0, 100];
+  if (gradeHue(key)) return [0, 359];
+  if (key === "grain" || key.endsWith("Strength") || key === "sharpening")
+    return [0, 100];
   if (key.endsWith("Hue")) return [-60, 60];
   const pt = points.find((p) => key.endsWith(p));
   if (pt) {

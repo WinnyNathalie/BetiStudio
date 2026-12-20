@@ -1,3 +1,4 @@
+import { finishPixels, gradingTable } from "./finishing";
 import { colorTransform, flatColor, type Advanced } from "./color";
 export type BasicAdjustments = {
   exposure: number;
@@ -74,6 +75,7 @@ export function adjustPixels(
 ) {
   if (Object.values(a).every((v) => v === 0)) return;
   const transform = colorTransform(a);
+  const grade = gradingTable(a);
   for (let i = 0; i < data.length; i += 4) {
     let r = linear(data[i] / 255),
       g = linear(data[i + 1] / 255),
@@ -111,6 +113,14 @@ export function adjustPixels(
     data[i + 1] = Math.round(clamp(srgb(Math.max(0, g))) * 255);
     data[i + 2] = Math.round(clamp(srgb(Math.max(0, b))) * 255);
     transform?.(data, i);
+    if (grade) {
+      const offset =
+        3 *
+        Math.round(
+          data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722,
+        );
+      for (let c = 0; c < 3; c++) data[i + c] += grade[offset + c];
+    }
   }
   // Four-neighbour unsharp mask with a single retained source row.
   if (a.sharpening > 0 && width > 2) {
@@ -137,6 +147,7 @@ export function adjustPixels(
       above = row;
     }
   }
+  finishPixels(data, width, a);
 }
 
 export const defaultFrame = { width: 100, height: 100, x: 50, y: 50, angle: 0 };

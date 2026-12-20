@@ -37,13 +37,11 @@ try {
         ctx.fillRect(0, 0, 300, 150);
         return c.toDataURL().split(",")[1];
       });
-      await page
-        .locator("input[accept^=image]")
-        .setInputFiles({
-          name: "orange.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(png, "base64"),
-        });
+      await page.locator("input[accept^=image]").setInputFiles({
+        name: "orange.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
       await expect.poll(pixel).toEqual([255, 128, 0, 255]);
       await button("Color").click();
       await button("HSL").click();
@@ -68,8 +66,29 @@ try {
       await button("Blue").click();
       await page.getByLabel("Curve point").selectOption("Highlights");
       await fill("Output", "180");
-      const expected = [192, 192, 180, 255];
-      await expect.poll(pixel).toEqual(expected);
+      const curved = [192, 192, 180, 255];
+      await expect.poll(pixel).toEqual(curved);
+      await button("Grading").click();
+      await button("Highlights").click();
+      const wheel = page.locator(".grade-wheel");
+      await wheel.scrollIntoViewIfNeeded();
+      const rect = await wheel.boundingBox();
+      await page.touchscreen.tap(
+        rect.x + rect.width / 2,
+        rect.y + rect.height * 0.86,
+      );
+      await expect.poll(pixel).not.toEqual(curved);
+      await button("Undo").click();
+      await expect.poll(pixel).toEqual(curved);
+      await button("Redo").click();
+      await expect.poll(pixel).not.toEqual(curved);
+      await button("Effects").click();
+      await fill("Vignette", "-60");
+      await expect.poll(async () => (await pixel())[0]).toBeLessThan(110);
+      const vignetted = await pixel();
+      await fill("Film grain", "50");
+      await expect.poll(pixel).not.toEqual(vignetted);
+      const expected = await pixel();
       expect(
         await page
           .locator(".inspector-body")
@@ -110,7 +129,7 @@ try {
       await expect.poll(pixel).toEqual(expected);
       expect(errors).toEqual([]);
       console.log(
-        "HSL, curve drag, undo/redo, autosave, PNG and preset passed at",
+        "HSL, curve drag, grading wheel, vignette, grain, undo/redo, autosave, PNG and preset passed at",
         width,
       );
       await page.close();

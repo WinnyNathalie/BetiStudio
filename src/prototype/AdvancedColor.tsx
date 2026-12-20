@@ -1,3 +1,4 @@
+import { zones, hueKey, strengthKey, type Zone } from "../finishing";
 import { useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
@@ -20,7 +21,7 @@ import "./advanced.css";
 
 type Key = keyof Advanced;
 type Props = {
-  mode: "HSL" | "Tone Curve";
+  mode: "HSL" | "Tone Curve" | "Grading" | "Effects";
   values: Advanced;
   begin: () => void;
   end: () => void;
@@ -49,6 +50,8 @@ export function AdvancedColor({
   change,
   reset,
 }: Props) {
+  const [zone, setZone] = useState<Zone>("midtones");
+  const wheelPointer = useRef<number | null>(null);
   const [band, setBand] = useState<Band>("red");
   const [channel, setChannel] = useState<Channel>("curve");
   const [point, setPoint] = useState<Point>("Midtones");
@@ -99,6 +102,94 @@ export function AdvancedColor({
           onBlur={end}
           onChange={(e) => adjust(Number(e.target.value))}
         />
+      </div>
+    );
+  }
+  if (mode === "Effects")
+    return (
+      <div className="advanced">
+        {control("vignette", "Vignette")}
+        <p>
+          Use negative values to darken the edges or positive values to brighten
+          them.
+        </p>
+        {control("grain", "Film grain")}
+        <p>Grain is applied at the output resolution.</p>
+      </div>
+    );
+  if (mode === "Grading") {
+    const hue = values[hueKey(zone)],
+      strength = values[strengthKey(zone)];
+    const angle = (hue * Math.PI) / 180;
+    function moveWheel(e: React.PointerEvent<HTMLDivElement>) {
+      if (wheelPointer.current !== e.pointerId) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = (2 * (e.clientX - rect.left)) / rect.width - 1;
+      const y = (2 * (e.clientY - rect.top)) / rect.height - 1;
+      const distance = Math.min(100, Math.round(Math.hypot(x, y) * 100));
+      if (distance)
+        change(
+          hueKey(zone),
+          Math.round((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360,
+        );
+      change(strengthKey(zone), distance);
+    }
+    function release(e: React.PointerEvent<HTMLDivElement>) {
+      if (wheelPointer.current === e.pointerId) {
+        wheelPointer.current = null;
+        end();
+      }
+    }
+    return (
+      <div className="advanced">
+        <div className="color-tabs zones">
+          {zones.map((z) => (
+            <button
+              key={z}
+              aria-pressed={zone === z}
+              onClick={() => setZone(z)}
+            >
+              {title(z)}
+            </button>
+          ))}
+        </div>
+        <div
+          className="grade-wheel"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            if (wheelPointer.current !== null || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            wheelPointer.current = e.pointerId;
+            begin();
+            moveWheel(e);
+          }}
+          onPointerMove={moveWheel}
+          onPointerUp={release}
+          onLostPointerCapture={release}
+          onPointerCancel={release}
+        >
+          <span
+            style={{
+              left: 50 + (Math.sin(angle) * strength) / 2 + "%",
+              top: 50 - (Math.cos(angle) * strength) / 2 + "%",
+            }}
+          />
+        </div>
+        <div className="advanced-head">
+          <strong>{title(zone)}</strong>
+          <button
+            className="reset-link"
+            onClick={() => reset([hueKey(zone), strengthKey(zone)])}
+          >
+            Reset tone
+          </button>
+        </div>
+        {control(hueKey(zone), "Tint hue (deg)")}
+        {control(strengthKey(zone), "Strength")}
+        <p>
+          Drag out from the center to add color. The center leaves this tone
+          neutral.
+        </p>
       </div>
     );
   }

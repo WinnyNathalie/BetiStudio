@@ -1,3 +1,4 @@
+import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
 import { curveKeys, hslKeys } from "../color";
 import { downloadBackup } from "../backup";
@@ -40,6 +41,13 @@ import {
   type Edit,
 } from "../engine";
 
+const colorModes = [
+  "Basic",
+  "HSL",
+  "Tone Curve",
+  "Grading",
+  "Effects",
+] as const;
 type Tool = "Light" | "Color" | "Crop";
 type Adjustment = keyof Adjustments;
 const fields: Record<"Light" | "Color", Adjustment[]> = {
@@ -95,7 +103,7 @@ export function Editor({
   onBack: () => void;
   onImport: () => void;
 }) {
-  const [mode, setMode] = useState<"Basic" | "HSL" | "Tone Curve">("Basic");
+  const [mode, setMode] = useState<(typeof colorModes)[number]>("Basic");
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
   const autosave = useAutosave(session);
   const [name, setName] = useState(session.project.name);
@@ -390,9 +398,14 @@ export function Editor({
     resetFields(
       tool === "Light" || mode === "Basic"
         ? fields[tool]
-        : mode === "HSL"
-          ? hslKeys
-          : curveKeys,
+        : [
+            ...{
+              HSL: hslKeys,
+              "Tone Curve": curveKeys,
+              Grading: gradingKeys,
+              Effects: effectKeys,
+            }[mode],
+          ],
     );
   }
   function resetFields(keys: Adjustment[]) {
@@ -567,8 +580,8 @@ export function Editor({
             <div key={tool} className="inspector-body">
               <Histogram data={tones} />
               {tool === "Color" && (
-                <div className="color-tabs">
-                  {(["Basic", "HSL", "Tone Curve"] as const).map((tab) => (
+                <div className="color-tabs modes">
+                  {colorModes.map((tab) => (
                     <button
                       key={tab}
                       aria-pressed={tab === mode}

@@ -37,3 +37,5 @@ Files start with neutral settings. Saved project inputs are reopened and checked
 ## Advanced color
 
 After basic adjustments and sRGB conversion, the HSL mixer blends neighboring ranges with smoothstep weights at one-degree resolution. Achromatic pixels bypass the mixer and luminance changes taper near gray. The combined RGB and individual channel tables use piecewise cubic Hermite interpolation before sharpening. Each table maps 256 byte values. The graph displays the same table used by the renderer. Neutral offsets are zero. Reopen and backup restore fill missing advanced keys from neutral defaults for earlier projects.
+
+Three-way grading follows the curves. A 256-entry table combines luma-compensated tint offsets with smooth, overlapping shadow, midtone and highlight weights. The effect fades at black and white. After sharpening, a normalized elliptical vignette and fixed-seed monochrome grain operate on the final crop. All stages preserve alpha.

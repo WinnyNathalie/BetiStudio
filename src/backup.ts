@@ -1,3 +1,4 @@
+import { curveKeys, hslKeys } from "./color";
 import { basicNeutral, initialEdit, type Edit } from "./engine";
 import { parseRecipe, keys } from "./recipes";
 
@@ -79,12 +80,15 @@ function validateEdit(value: unknown): Edit {
     typeof flipY !== "boolean"
   )
     throw Error(invalid);
-  const fields =
-    edit.adjustments &&
-    typeof edit.adjustments === "object" &&
-    Object.keys(edit.adjustments).length === Object.keys(basicNeutral).length
-      ? Object.keys(basicNeutral)
-      : keys;
+  const previous = Object.keys(basicNeutral);
+  const count =
+    edit.adjustments && typeof edit.adjustments === "object"
+      ? Object.keys(edit.adjustments).length
+      : 0;
+  const fields = [previous, [...previous, ...hslKeys, ...curveKeys], keys].find(
+    (list) => list.length === count,
+  );
+  if (!fields) throw Error(invalid);
   const { adjustments } = parseRecipe(
     JSON.stringify({
       schemaVersion: 1,

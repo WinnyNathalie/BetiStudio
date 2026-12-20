@@ -44,6 +44,10 @@ Open **Color > HSL** and choose a swatch. Shift hue by up to 60 degrees or adjus
 
 Open **Color > Tone Curve** and choose RGB or an individual color channel. Drag one of five points vertically, or choose the input and type an output from 0 to 255. For gentle contrast, try Shadows 64 to 56 and Highlights 192 to 200 on RGB. Reset channel clears only the current curve.
 
+Open **Color > Grading** and select Shadows, Midtones or Highlights. Drag around the wheel to choose a hue and outward to increase strength. The sliders and numeric inputs allow precise adjustments. Reset tone clears the selected range.
+
+Open **Color > Effects** to darken the edges with a negative vignette, brighten them with a positive one, or add monochrome film grain. Grain is repeatable at a given output size.
+
 Presets, recipes, batch processing and project backups include these settings. Run `node check-color.mjs` after building to check preview and PNG pixel values in Chrome.
 
 ## Presets and recipes
