@@ -1,0 +1,498 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Images, X, Download, Plus } from "lucide-react";
+import {
+  applyBatch,
+  processBatch,
+  readPhoto,
+  type Photo,
+  type Settings,
+  type Result,
+} from "../batch";
+import { decodePhoto, type Project } from "../projects";
+import { render, type Edit } from "../engine";
+import { parseRecipe } from "../recipes";
+import { useLooks } from "./Looks";
+import "./batch.css";
+
+function BatchPreview({
+  photo,
+  settings,
+}: {
+  photo: Photo;
+  settings?: Settings;
+}) {
+  const [before, setBefore] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [data, setData] = useState<{ bitmap: ImageBitmap; edit: Edit }>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    let image: ImageBitmap | undefined;
+    async function load() {
+      const { source, edit } = await readPhoto(photo);
+      if (!active) return;
+      image = await decodePhoto(source);
+      if (active) setData({ bitmap: image, edit });
+      else image.close();
+    }
+    load().catch((e) => {
+      if (active) setError(e.message);
+    });
+    return () => {
+      active = false;
+      image?.close();
+    };
+  }, [photo]);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!data || !target) return;
+    const timer = setTimeout(() => {
+      try {
+        const edit =
+          before || !settings ? data.edit : applyBatch(data.edit, settings);
+        const out = render(data.bitmap, edit, 640);
+        target.width = out.width;
+        target.height = out.height;
+        target.getContext("2d")?.drawImage(out, 0, 0);
+      } catch {
+        setError("Preview unavailable.");
+      }
+    }, 70);
+    return () => clearTimeout(timer);
+  }, [data, settings, before]);
+  if (error) return <p role="alert">{error}</p>;
+  return (
+    <div className="batch-preview">
+      <canvas aria-label="Batch preview" ref={canvas} />
+      <div>
+        <strong>{photo.name}</strong>
+        <button
+          disabled={!settings}
+          aria-pressed={before}
+          onClick={() => setBefore(!before)}
+        >
+          {before ? "Show after" : "Show before"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Batch({
+  projects,
+  close,
+}: {
+  projects: Project[];
+  close: (saved: boolean) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const { list, failed } = useLooks();
+  const [photos, setPhotos] = useState<(Photo & { key: number })[]>([]);
+  const nextId = useRef(0);
+  const [current, setCurrent] = useState<Photo>();
+  const [preset, setPreset] = useState("");
+  const [raw, setRaw] = useState("");
+  const [recipe, setRecipe] = useState(false);
+  const [merge, setMerge] = useState(true);
+  const [intensity, setIntensity] = useState(100);
+  const [output, setOutput] = useState("projects");
+  const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [results, setResults] = useState<Result[]>([]);
+  const [archive, setArchive] = useState<Blob>();
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [size, setSize] = useState("2048");
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => {
+      controller.current?.abort();
+      el.close();
+    };
+  }, []);
+  const parsed = useMemo(() => {
+    if (!recipe || !raw.trim()) return;
+    try {
+      return parseRecipe(raw);
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }, [recipe, raw]);
+  const source = recipe
+    ? typeof parsed === "object"
+      ? parsed
+      : undefined
+    : list.find((p) => p.id === preset);
+  const settings = useMemo(
+    () =>
+      source
+        ? {
+            recipe: source,
+            merge: recipe && merge,
+            intensity: recipe ? 100 : intensity,
+          }
+        : undefined,
+    [source, recipe, merge, intensity],
+  );
+  const focus = photos.find((p) => p === current) ?? photos[0];
+  const count = results.filter((r) => !r.error).length;
+  const remove = (photo: Photo) =>
+    setPhotos((prev) => prev.filter((p) => p !== photo));
+  function toggle(project: Project) {
+    const found = photos.find(
+      (p) => "project" in p && p.project.id === project.id,
+    );
+    if (found) remove(found);
+    else {
+      const key = nextId.current++;
+      setPhotos((prev) => [...prev, { name: project.name, project, key }]);
+    }
+  }
+  async function start() {
+    if (!settings || !photos.length || running) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    setStarted(true);
+    setRunning(true);
+    setStopping(false);
+    dialog.current?.scrollTo(0, 0);
+    try {
+      const blob = await processBatch(
+        photos,
+        settings,
+        output === "projects" ? null : Number(size),
+        abort.signal,
+        (result) => {
+          if (!result.error && output === "projects") setSaved(true);
+          setResults((prev) => [...prev, result]);
+        },
+      );
+      setArchive(blob);
+    } catch {
+      setError("Could not finish this batch. Try fewer photos.");
+    } finally {
+      setRunning(false);
+    }
+  }
+  function download() {
+    if (!archive) return;
+    const url = URL.createObjectURL(archive);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "BetiStudio.zip";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function retry() {
+    setPhotos(photos.filter((_, i) => !results[i] || results[i].error));
+    setResults([]);
+    setStarted(false);
+    setError("");
+    setArchive(undefined);
+  }
+  return (
+    <dialog
+      className="looks-dialog batch"
+      aria-label="Batch edit"
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!running) close(saved);
+      }}
+    >
+      <header>
+        <Images size={18} />
+        <h2>Batch edit</h2>
+        <button
+          aria-label="Close batch"
+          disabled={running}
+          onClick={() => close(saved)}
+        >
+          <X size={17} />
+        </button>
+      </header>
+      {started ? (
+        <section className="batch-report">
+          <h3>
+            {running
+              ? stopping
+                ? "Finishing current photo…"
+                : "Processing photos…"
+              : results.length < photos.length
+                ? "Batch stopped"
+                : "Batch complete"}
+          </h3>
+          <progress max={photos.length} value={results.length} />
+          <p role="status">
+            {results.length} of {photos.length} processed · {count}{" "}
+            {output === "projects" ? "saved" : "encoded"} ·{" "}
+            {results.length - count} failed
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <div className="look-actions">
+            {running ? (
+              <button
+                disabled={stopping}
+                onClick={() => {
+                  controller.current?.abort();
+                  setStopping(true);
+                }}
+              >
+                Stop after current photo
+              </button>
+            ) : (
+              <>
+                {archive && (
+                  <button className="button primary" onClick={download}>
+                    <Download size={16} /> Download ZIP
+                  </button>
+                )}
+                {count < photos.length && (
+                  <button onClick={retry}>Review remaining photos</button>
+                )}
+                <button
+                  className={archive ? "" : "primary"}
+                  onClick={() => close(saved)}
+                >
+                  {saved ? "View projects" : "Done"}
+                </button>
+              </>
+            )}
+          </div>
+          {archive && (
+            <p>Download the ZIP before closing or starting another batch.</p>
+          )}
+          {results.map((r, i) => (
+            <div className="batch-result" key={i}>
+              <strong>{r.name}</strong>
+              <span role={r.error ? "alert" : undefined}>
+                {r.error || (output === "projects" ? "Saved" : "Encoded")}
+              </span>
+            </div>
+          ))}
+        </section>
+      ) : (
+        <>
+          <div className="batch-grid">
+            <section>
+              <div className="batch-heading">
+                <h3>Photos ({photos.length})</h3>
+                <button
+                  className="button"
+                  onClick={() => input.current?.click()}
+                >
+                  <Plus size={16} />
+                  Add photos
+                </button>
+              </div>
+              <input
+                hidden
+                ref={input}
+                type="file"
+                aria-label="Batch files"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []).map(
+                    (file) => ({
+                      file,
+                      key: nextId.current++,
+                      name: file.name.replace(/\.[^.]+$/, "").trim() || "Photo",
+                    }),
+                  );
+                  setPhotos((prev) => [...prev, ...files]);
+                  e.target.value = "";
+                }}
+              />
+              {projects.length > 0 && (
+                <details>
+                  <summary>Choose saved projects</summary>
+                  <div className="batch-list">
+                    {projects.map((project) => (
+                      <label key={project.id}>
+                        <input
+                          type="checkbox"
+                          checked={photos.some(
+                            (p) =>
+                              "project" in p && p.project.id === project.id,
+                          )}
+                          onChange={() => toggle(project)}
+                        />
+                        <img src={project.thumbnail} alt="" />
+                        {project.name}
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {!focus ? (
+                <div className="batch-empty">
+                  <Images size={34} />
+                  <strong>Add photos to preview your look</strong>
+                  <span>JPEG, PNG or WebP</span>
+                </div>
+              ) : (
+                <>
+                  <BatchPreview
+                    key={focus.key}
+                    photo={focus}
+                    settings={settings}
+                  />
+                  <div className="batch-list">
+                    {photos.map((p, i) => (
+                      <div key={p.key}>
+                        <button
+                          aria-pressed={focus === p}
+                          onClick={() => setCurrent(p)}
+                        >
+                          {i + 1}. {p.name}
+                        </button>
+                        <button
+                          aria-label={"Remove " + p.name}
+                          onClick={() => remove(p)}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+            <section>
+              <h3>Apply one look</h3>
+              <div className="look-actions">
+                <button aria-pressed={!recipe} onClick={() => setRecipe(false)}>
+                  Presets
+                </button>
+                <button aria-pressed={recipe} onClick={() => setRecipe(true)}>
+                  Edit Recipe
+                </button>
+              </div>
+              {recipe ? (
+                <>
+                  <label>
+                    Paste ChatGPT adjustments or JSON
+                    <textarea
+                      aria-label="Batch recipe"
+                      spellCheck={false}
+                      placeholder={
+                        "Exposure: +0.30\nContrast: +8\nHighlights: -25"
+                      }
+                      value={raw}
+                      onChange={(e) => setRaw(e.target.value)}
+                    />
+                  </label>
+                  {typeof parsed === "string" ? (
+                    <p role="alert">{parsed}</p>
+                  ) : (
+                    parsed && (
+                      <p>
+                        {Object.keys(parsed.adjustments).length} adjustments
+                        ready
+                      </p>
+                    )
+                  )}
+                  <label>
+                    Apply mode
+                    <select
+                      value={merge ? "merge" : "replace"}
+                      onChange={(e) => setMerge(e.target.value === "merge")}
+                    >
+                      <option value="merge">Merge specified values</option>
+                      <option value="replace">Replace all adjustments</option>
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label>
+                    Preset
+                    <select
+                      value={preset}
+                      onChange={(e) => setPreset(e.target.value)}
+                    >
+                      <option value="">Choose a preset</option>
+                      {list.map((l) => (
+                        <option value={l.id} key={l.id}>
+                          {l.favorite ? "★ " : ""}
+                          {l.name} · {l.category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {failed && <p role="alert">Local presets unavailable.</p>}
+                  <label>
+                    Intensity {intensity}%
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={intensity}
+                      onChange={(e) => setIntensity(Number(e.target.value))}
+                    />
+                  </label>
+                  <p>
+                    Presets replace light and color settings. Each crop and
+                    rotation stays in place.
+                  </p>
+                </>
+              )}
+              <label>
+                Output
+                <select
+                  value={output}
+                  onChange={(e) => setOutput(e.target.value)}
+                >
+                  <option value="projects">New editable projects</option>
+                  <option value="zip">JPEG files in a ZIP</option>
+                </select>
+              </label>
+              {output === "zip" ? (
+                <>
+                  <label>
+                    Maximum long edge
+                    <select
+                      value={size}
+                      onChange={(e) => setSize(e.target.value)}
+                    >
+                      {[1080, 2048, 4096].map((n) => (
+                        <option key={n} value={n}>
+                          {n} px
+                        </option>
+                      ))}
+                      <option value="Infinity">Original (up to 24 MP)</option>
+                    </select>
+                  </label>
+                  <p>
+                    92% quality. Transparency is lost. No projects are saved.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Each copy includes its original photo and uses local browser
+                  storage.
+                </p>
+              )}
+            </section>
+          </div>
+          <footer>
+            <span>Originals stay unchanged.</span>
+            <button
+              className="primary"
+              disabled={!settings || !photos.length}
+              onClick={start}
+            >
+              {output === "projects" ? "Save projects" : "Create ZIP"} (
+              {photos.length})
+            </button>
+          </footer>
+        </>
+      )}
+    </dialog>
+  );
+}

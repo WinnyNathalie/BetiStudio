@@ -29,3 +29,7 @@ Database version 2 adds looks and stars alongside the existing project and origi
 ## Offline production build
 
 After Vite builds, build-offline.mjs generates dist/sw.js with a cache name derived from the worker and the contents of its static asset list. Installation fetches the entire list before activation. The worker uses the standard waiting lifecycle so running editors can finish with their original build. Activation removes obsolete BetiStudio shell caches. Only listed same-origin GET paths and the root page are served from cache. Photo imports, projects and presets continue to use IndexedDB independently.
+
+## Batch editing
+
+Files start with neutral settings. Saved project inputs are reopened and checked against their selected revisions. The same transformation runs for preview and output, using the shared recipe parser and renderer. The queue processes one source at a time and checks cancellation between items. Each successful project copy saves independently under a fresh ID. ZIP output streams numbered JPEG entries through fflate without recompressing them, collecting the archive as local Blob chunks. The dialog owns the queue and download.

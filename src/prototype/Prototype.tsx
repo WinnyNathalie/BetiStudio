@@ -1,3 +1,4 @@
+import { Batch } from "./Batch";
 import { Offline } from "./Offline";
 import { downloadBackup, unpack } from "../backup";
 import { ArchiveRestore, Archive } from "lucide-react";
@@ -27,7 +28,7 @@ import {
   Search,
   Settings2,
   Sparkles,
-  Video,
+  Images,
   X,
 } from "lucide-react";
 
@@ -52,12 +53,21 @@ function Backdrop() {
 
 type LibraryProps = {
   items: Project[];
+  refresh: () => void;
   open: (id: string) => void;
   importPhoto: () => void;
   remove: (item: Project) => void;
   restore: (file: File) => void;
 };
-function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
+function HomeView({
+  refresh,
+  items,
+  open,
+  importPhoto,
+  remove,
+  restore,
+}: LibraryProps) {
+  const [batch, setBatch] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState("");
   const [warning, setWarning] = useState("");
@@ -115,6 +125,19 @@ function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
   );
   return (
     <div className="shell">
+      {batch && (
+        <Batch
+          projects={items}
+          close={(saved) => {
+            setBatch(false);
+            if (saved) {
+              setAll(true);
+              setQuery("");
+              refresh();
+            }
+          }}
+        />
+      )}
       {library && (
         <Looks start={library} image={sample} close={() => setLibrary(null)} />
       )}
@@ -165,6 +188,10 @@ function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
               <button className="button primary" onClick={importPhoto}>
                 <Plus size={17} /> Edit photo
               </button>
+              <button className="button" onClick={() => setBatch(true)}>
+                <Images size={17} />
+                Batch edit
+              </button>
               <input
                 hidden
                 ref={picker}
@@ -182,10 +209,6 @@ function HomeView({ items, open, importPhoto, remove, restore }: LibraryProps) {
                 onClick={() => picker.current?.click()}
               >
                 <ArchiveRestore size={17} /> Restore project
-              </button>
-              <button className="button" disabled>
-                <Video size={17} /> Edit video{" "}
-                <span className="soon">Later</span>
               </button>
             </div>
           </div>
@@ -448,6 +471,13 @@ export function Prototype() {
         !busy && (
           <HomeView
             items={items}
+            refresh={async () => {
+              try {
+                setItems(await listProjects());
+              } catch (e) {
+                setError(storageError(e));
+              }
+            }}
             open={open}
             importPhoto={importPhoto}
             remove={remove}

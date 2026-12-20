@@ -10,6 +10,16 @@ Use Crop to select a ratio or Free. Reduce the frame to reveal position controls
 
 Run `node check-editor.mjs` with Google Chrome installed for the browser smoke test. It uses the bundled sample and an isolated local server.
 
+## Batch edit
+
+1. Choose **Batch edit** on Home or Projects. Add multiple JPEG, PNG or WebP files, select saved projects, or mix both.
+2. Choose a built-in or custom preset and adjust its intensity. Alternatively, open **Edit Recipe** and paste a recipe JSON or one setting per line, for example `Exposure: +0.30` and `Highlights: -25`. For saved projects, merge keeps unspecified adjustments and replace resets them. Presets replace adjustments. Each photo retains its own crop, rotation and flips.
+3. Select a photo in the list to preview it. Use **Show before** to compare.
+4. Save new editable projects, or create and download a ZIP of numbered JPEGs. ZIP mode does not add projects. Choose a maximum long edge or original crop size. Exports never upscale.
+5. Wait for the report. Stopping finishes the current photo. Save any ZIP before closing the dialog or reviewing remaining photos. Completed project copies persist even when stopped.
+
+Run `node check-batch.mjs` after building for the offline Chrome batch test.
+
 ## Install and work offline
 
 Run `npm run build` followed by `npm run preview` and open the localhost address, or serve the contents of `dist` at the root of a dedicated HTTPS origin. Offline support is disabled in the Vite development server. Wait for **Ready offline** near the bottom of Home before disconnecting. Use **Install BetiStudio** when offered or follow **How to install** in a supported browser. You can also reopen the same address offline without installing.

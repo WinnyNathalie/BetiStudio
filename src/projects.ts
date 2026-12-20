@@ -32,12 +32,7 @@ export function thumbnail(image: ImageBitmap | HTMLCanvasElement) {
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/webp", 0.78);
 }
-export async function prepare(
-  source: Blob,
-  name: string,
-  sample: boolean,
-  restored?: Edit,
-): Promise<Session> {
+export async function decodePhoto(source: Blob) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(source.type))
     throw Error("Choose a JPEG, PNG or WebP photo.");
   const bitmap = await createImageBitmap(source, {
@@ -45,9 +40,20 @@ export async function prepare(
   }).catch(() => {
     throw Error("Cannot read this photo. Try a different file.");
   });
+  if (bitmap.width * bitmap.height > 80000000) {
+    bitmap.close();
+    throw Error("Choose a photo under 80 megapixels.");
+  }
+  return bitmap;
+}
+export async function prepare(
+  source: Blob,
+  name: string,
+  sample: boolean,
+  restored?: Edit,
+): Promise<Session> {
+  const bitmap = await decodePhoto(source);
   try {
-    if (bitmap.width * bitmap.height > 80000000)
-      throw Error("Choose a photo under 80 megapixels.");
     const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
       n.toString(16).padStart(8, "0"),
     ).join("");
