@@ -1,4 +1,4 @@
-import { initialEdit, type Edit } from "./engine";
+import { basicNeutral, initialEdit, type Edit } from "./engine";
 import { parseRecipe, keys } from "./recipes";
 
 const magic = "BETI0001";
@@ -79,11 +79,17 @@ function validateEdit(value: unknown): Edit {
     typeof flipY !== "boolean"
   )
     throw Error(invalid);
+  const fields =
+    edit.adjustments &&
+    typeof edit.adjustments === "object" &&
+    Object.keys(edit.adjustments).length === Object.keys(basicNeutral).length
+      ? Object.keys(basicNeutral)
+      : keys;
   const { adjustments } = parseRecipe(
     JSON.stringify({
       schemaVersion: 1,
       name: "Backup",
-      adjustments: record(edit.adjustments, keys),
+      adjustments: record(edit.adjustments, fields),
     }),
   );
   return {

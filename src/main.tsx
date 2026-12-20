@@ -1,7 +1,7 @@
 ﻿import React, {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Crop, Download, FlipHorizontal, FlipVertical, ImagePlus, Menu, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, Upload, WandSparkles, X, Undo2, Redo2, Eye} from 'lucide-react';
-import {initialEdit, render, type Adjustments, type Edit} from './engine';
+import {initialEdit, render, type BasicAdjustments as Adjustments, type Edit} from './engine';
 import './style.css';
 const groups={Light:['exposure','contrast','highlights','shadows','whites','blacks'],Color:['temperature','tint','vibrance','saturation']} as const;
 type Key=keyof Adjustments;

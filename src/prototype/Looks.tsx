@@ -311,7 +311,7 @@ export function Looks({
                 <div className="recipe-summary">
                   {Object.entries(source.adjustments).map(([k, v]) => (
                     <span key={k}>
-                      {k} <b>{v}</b>
+                      {k.replace(/([A-Z])/g, " $1")} <b>{v}</b>
                     </span>
                   ))}
                 </div>

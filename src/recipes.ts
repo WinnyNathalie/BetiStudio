@@ -1,3 +1,4 @@
+import { bounds } from "./color";
 import { neutral, type Adjustments } from "./engine";
 export type Recipe = {
   schemaVersion: 1;
@@ -49,10 +50,16 @@ export function parseRecipe(input: string): Recipe {
           .replace(/^[-*]\s+/, "")
           .replaceAll("**", "")
           .replaceAll("−", "-")
-          .match(/^([a-z]+)\s*:\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(EV)?$/i);
+          .match(
+            /^([a-z]+(?: +[a-z]+)*)\s*:\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(EV)?$/i,
+          );
         if (!match || (match[3] && match[1].toLowerCase() !== "exposure"))
           throw Error("Expected one setting per line, e.g. Exposure: +0.30");
-        return [match[1].toLowerCase(), Number(match[2])];
+        const label = match[1].replaceAll(" ", "").toLowerCase();
+        return [
+          keys.find((k) => k.toLowerCase() === label) ?? label,
+          Number(match[2]),
+        ];
       });
   }
   if (!entries.length) throw Error("Add at least one adjustment.");
@@ -62,8 +69,7 @@ export function parseRecipe(input: string): Recipe {
     if (!key) throw Error("Unsupported adjustment: " + field);
     if (Object.hasOwn(adjustments, key))
       throw Error("Repeated adjustment: " + field);
-    const max = key === "exposure" ? 3 : 100,
-      min = key === "sharpening" ? 0 : -max;
+    const [min, max] = bounds(key);
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)
       throw Error(field + " must be a number from " + min + " to " + max + ".");
     adjustments[key] = v;

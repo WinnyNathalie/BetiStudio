@@ -41,6 +41,19 @@ Merge replaces only listed settings with their absolute values. Replace resets o
 
 Save as preset stores the complete previewed adjustment set in this browser, including retained adjustments in Merge mode. In Presets, intensity interpolates each setting from zero to its saved value, rounded to four decimals at intermediate strengths. Export preset downloads the stored values at full strength. Export current and Copy adjustments use the editor's committed values. Import JSON opens a review before applying or saving.
 
+## HSL and tone curves
+
+Use a color prefix (red, orange, yellow, green, aqua, blue, purple, magenta) with Hue (-60 to 60 degrees), Saturation or Luminance (-100 to 100). Text labels may include spaces. Use camel case for JSON.
+
+Curve keys begin with curve, redCurve, greenCurve or blueCurve. Append Blacks, Shadows, Midtones, Highlights or Whites. The corresponding inputs are 0, 64, 128, 192 and 255. Each value is the signed offset from its fixed input. Input plus offset must be between 0 and 255. For example, setting curveShadows to -8 maps 64 to 56.
+
+    Orange Hue: -5
+    Orange Saturation: +12
+    Green Luminance: -6
+    Curve Shadows: -8
+    Curve Highlights: +8
+    Blue Curve Midtones: -3
+
 ## Prompt for ChatGPT
 
-Berikan rekomendasi edit untuk foto ini dalam satu objek JSON BetiStudio tanpa penjelasan. Gunakan schemaVersion 1, name singkat, dan adjustments berisi angka absolut. Pilih hanya field yang perlu diubah. exposure antara -3 dan 3 EV, sharpening antara 0 dan 100. brightness, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, vibrance masing-masing antara -100 dan 100. Jangan sertakan field lain.
+Berikan rekomendasi edit untuk foto ini dalam satu objek JSON BetiStudio tanpa penjelasan. Gunakan schemaVersion 1, name singkat, dan adjustments berisi angka absolut. Pilih hanya field yang perlu diubah. exposure antara -3 dan 3 EV, sharpening antara 0 dan 100. brightness, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, vibrance masing-masing antara -100 dan 100. Untuk HSL, gunakan awalan red, orange, yellow, green, aqua, blue, purple, atau magenta dengan akhiran Hue (-60 hingga 60), Saturation atau Luminance (-100 hingga 100), misalnya orangeHue. Untuk kurva, gunakan curve, redCurve, greenCurve atau blueCurve dengan akhiran Blacks, Shadows, Midtones, Highlights atau Whites. Nilainya adalah selisih dari input 0, 64, 128, 192 atau 255 dan hasil akhirnya harus tetap 0 hingga 255. Jangan sertakan field lain.

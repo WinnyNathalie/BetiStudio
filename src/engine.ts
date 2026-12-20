@@ -1,4 +1,5 @@
-export type Adjustments = {
+import { colorTransform, flatColor, type Advanced } from "./color";
+export type BasicAdjustments = {
   exposure: number;
   brightness: number;
   contrast: number;
@@ -12,7 +13,7 @@ export type Adjustments = {
   saturation: number;
   sharpening: number;
 };
-export const neutral: Adjustments = {
+export const basicNeutral: BasicAdjustments = {
   exposure: 0,
   brightness: 0,
   contrast: 0,
@@ -26,6 +27,8 @@ export const neutral: Adjustments = {
   saturation: 0,
   sharpening: 0,
 };
+export type Adjustments = BasicAdjustments & Advanced;
+export const neutral: Adjustments = { ...basicNeutral, ...flatColor };
 export type Edit = {
   adjustments: Adjustments;
   frame: Frame;
@@ -70,6 +73,7 @@ export function adjustPixels(
   width = data.length / 4,
 ) {
   if (Object.values(a).every((v) => v === 0)) return;
+  const transform = colorTransform(a);
   for (let i = 0; i < data.length; i += 4) {
     let r = linear(data[i] / 255),
       g = linear(data[i + 1] / 255),
@@ -106,6 +110,7 @@ export function adjustPixels(
     data[i] = Math.round(clamp(srgb(Math.max(0, r))) * 255);
     data[i + 1] = Math.round(clamp(srgb(Math.max(0, g))) * 255);
     data[i + 2] = Math.round(clamp(srgb(Math.max(0, b))) * 255);
+    transform?.(data, i);
   }
   // Four-neighbour unsharp mask with a single retained source row.
   if (a.sharpening > 0 && width > 2) {

@@ -38,6 +38,14 @@ Pinch on the preview or use the zoom buttons (50-500% of Fit). Drag with a finge
 
 Expand Histogram in the adjustment panel to see brightness across the entire cropped preview. Black and White show the percentages at the two ends of the scale. Compare switches both the preview and the chart to original color.
 
+## Advanced color
+
+Open **Color > HSL** and choose a swatch. Shift hue by up to 60 degrees or adjust saturation and luminance from -100 to 100. Neighboring ranges blend. A dot marks an edited range. Reset range clears one swatch, while Reset clears the active tab.
+
+Open **Color > Tone Curve** and choose RGB or an individual color channel. Drag one of five points vertically, or choose the input and type an output from 0 to 255. For gentle contrast, try Shadows 64 to 56 and Highlights 192 to 200 on RGB. Reset channel clears only the current curve.
+
+Presets, recipes, batch processing and project backups include these settings. Run `node check-color.mjs` after building to check preview and PNG pixel values in Chrome.
+
 ## Presets and recipes
 
 Choose Recipe in the editor, paste settings or import JSON, review the preview, then apply or save as a preset. Use Presets to preview a look on the current photo, adjust intensity, save current settings or manage favorites. Custom presets are local to this browser. Export their JSON to transfer them. See [recipe examples and ChatGPT prompt](docs/EDIT_RECIPE_SCHEMA.md).

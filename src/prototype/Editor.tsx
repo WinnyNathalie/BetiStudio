@@ -1,3 +1,5 @@
+import { AdvancedColor } from "./AdvancedColor";
+import { curveKeys, hslKeys } from "../color";
 import { downloadBackup } from "../backup";
 import { Looks } from "./Looks";
 import { Sparkles, ClipboardList } from "lucide-react";
@@ -93,6 +95,7 @@ export function Editor({
   onBack: () => void;
   onImport: () => void;
 }) {
+  const [mode, setMode] = useState<"Basic" | "HSL" | "Tone Curve">("Basic");
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
   const autosave = useAutosave(session);
   const [name, setName] = useState(session.project.name);
@@ -384,7 +387,16 @@ export function Editor({
       });
       return;
     }
-    const changes = Object.fromEntries(fields[tool].map((k) => [k, 0]));
+    resetFields(
+      tool === "Light" || mode === "Basic"
+        ? fields[tool]
+        : mode === "HSL"
+          ? hslKeys
+          : curveKeys,
+    );
+  }
+  function resetFields(keys: Adjustment[]) {
+    const changes = Object.fromEntries(keys.map((k) => [k, 0]));
     commit({
       ...current.current,
       adjustments: { ...current.current.adjustments, ...changes },
@@ -554,6 +566,19 @@ export function Editor({
           {panel && (
             <div key={tool} className="inspector-body">
               <Histogram data={tones} />
+              {tool === "Color" && (
+                <div className="color-tabs">
+                  {(["Basic", "HSL", "Tone Curve"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      aria-pressed={tab === mode}
+                      onClick={() => setMode(tab)}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              )}
               {tool === "Crop" ? (
                 <div className="crop-preview">
                   <h3>Aspect ratio</h3>
@@ -656,6 +681,15 @@ export function Editor({
                     </button>
                   </div>
                 </div>
+              ) : tool === "Color" && mode !== "Basic" ? (
+                <AdvancedColor
+                  mode={mode}
+                  values={edit.adjustments}
+                  begin={begin}
+                  end={end}
+                  change={setValue}
+                  reset={resetFields}
+                />
               ) : (
                 <div className="adjust-list">
                   {fields[tool].map((key) => (

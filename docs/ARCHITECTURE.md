@@ -33,3 +33,7 @@ After Vite builds, build-offline.mjs generates dist/sw.js with a cache name deri
 ## Batch editing
 
 Files start with neutral settings. Saved project inputs are reopened and checked against their selected revisions. The same transformation runs for preview and output, using the shared recipe parser and renderer. The queue processes one source at a time and checks cancellation between items. Each successful project copy saves independently under a fresh ID. ZIP output streams numbered JPEG entries through fflate without recompressing them, collecting the archive as local Blob chunks. The dialog owns the queue and download.
+
+## Advanced color
+
+After basic adjustments and sRGB conversion, the HSL mixer blends neighboring ranges with smoothstep weights at one-degree resolution. Achromatic pixels bypass the mixer and luminance changes taper near gray. The combined RGB and individual channel tables use piecewise cubic Hermite interpolation before sharpening. Each table maps 256 byte values. The graph displays the same table used by the renderer. Neutral offsets are zero. Reopen and backup restore fill missing advanced keys from neutral defaults for earlier projects.

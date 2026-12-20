@@ -1,0 +1,117 @@
+.color-tabs {
+  display: flex;
+  gap: 3px;
+  border-radius: 11px;
+  padding: 3px;
+  background: #243b5510;
+  margin: 12px 0;
+}
+.color-tabs button {
+  flex: 1 0 auto;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  min-height: 38px;
+  padding: 0 6px;
+}
+.color-tabs button:hover {
+  background: #ffffff88;
+}
+.color-tabs button[aria-pressed="true"] {
+  color: white;
+  background: var(--navy);
+}
+.advanced {
+  font-size: 13px;
+}
+.advanced-head,
+.swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.swatches {
+  gap: 0;
+}
+.swatches button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex: 1;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.swatches span {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.swatches button:hover span {
+  transform: scale(1.1);
+}
+.swatches button[aria-pressed="true"] span {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+.swatches i {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--navy);
+}
+.advanced p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.advanced select {
+  min-width: 0;
+  font-size: 12px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff8;
+  color: inherit;
+  min-height: 38px;
+}
+.advanced .reset-link {
+  flex: none;
+}
+.curve-box {
+  padding: 14px;
+  margin: 12px auto 6px;
+  max-width: 270px;
+  background: linear-gradient(45deg, #d7dce1, #fff);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.curve-box svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: visible;
+  touch-action: none;
+  cursor: ns-resize;
+  outline: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .color-tabs button,
+  .advanced select {
+    min-height: 44px;
+  }
+  .advanced select {
+    font-size: 16px;
+  }
+  .curve-box {
+    max-width: 226px;
+  }
+}
