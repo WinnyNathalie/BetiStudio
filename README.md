@@ -1,7 +1,17 @@
-﻿# BetiStudio
+# BetiStudio
 
-BetiStudio is a local-first photo editor in development. Start with `npm install` and `npm run dev`; open the local URL printed by Vite. Select the sample photo or import JPEG, PNG or WebP. The current editor supports basic light and color adjustments, centered crop, rotation, flips, comparison, history and JPEG/PNG/WebP download. See [known limitations](docs/KNOWN_LIMITATIONS.md) before use.
+BetiStudio is a local-first photo editor in development. Start with `npm install` and `npm run dev`; open the local URL printed by Vite. Select the sample photo or import JPEG, PNG or WebP. The current editor supports basic light and color adjustments, free and fixed-ratio crop, straightening, rotation, flips, comparison, history and JPEG/PNG/WebP download. See [known limitations](docs/KNOWN_LIMITATIONS.md) before use.
 
 The original is not overwritten. Edits exist only in memory and are lost when leaving the editor or reloading. There is no automatic upload or account. Plus Jakarta Sans is bundled locally. The sample image source and design audit are in [designs.md](designs.md); supplied mascot assets are stored unmodified in `public/mascot`.
 
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` for validation. Static build output is in `dist`.
+
+Use Crop to select a ratio or Free. Reduce the frame to reveal position controls. To export a 1080 by 1350 portrait, select 4:5 and choose Custom with a 1350 px long edge.
+
+Run `node check-editor.mjs` with Google Chrome installed for the browser smoke test. It uses the bundled sample and an isolated local server.
+
+## Inspect a photo
+
+Pinch on the preview or use the zoom buttons (50-500% of Fit). Drag with a finger or mouse above 100%, or focus the preview and use arrow keys. Fit restores the centered view. Zoom and pan leave crop, history and the exported photo unchanged.
+
+Expand Histogram in the adjustment panel to see brightness across the entire cropped preview. Black and White show the percentages at the two ends of the scale. Compare switches both the preview and the chart to original color.
