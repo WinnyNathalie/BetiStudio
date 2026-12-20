@@ -1,0 +1,13 @@
+# Architecture
+
+A React/TypeScript interface holds canonical adjustment and crop state. A Canvas 2D pixel pipeline renders a downscaled preview and the same ordered pipeline renders export from the original decoded image. Original files are never modified. History stores bounded snapshots. The browser decodes images and encodes output. No network processing.
+
+Pipeline: sRGB channels are converted to linear light; exposure multiplies by 2^EV; tonal controls use luminance-weighted masks; contrast pivots around middle gray; temperature and tint alter channel gains; vibrance and saturation scale chroma; values are converted back to sRGB. Controls are creative approximations, not Lightroom-compatible. Canvas decoding may apply browser color management.
+
+Phase 1 uses CPU Canvas for portability. Large full-resolution exports can consume substantial memory; export dimensions are capped and errors reported. Crop uses centered aspect-ratio cropping with rotation and flips, without distortion.
+
+## Technical decisions and sources
+
+Phase 1 deliberately substitutes React state and Canvas 2D for Zustand, WebGL and workers to keep the initial pipeline small; the CPU work runs on the main thread, so responsiveness on mid-range Android is not yet verified. Tailwind is replaced by plain CSS. IndexedDB and PWA are deferred to Phase 2. [MDN describes createImageBitmap](https://developer.mozilla.org/en-US/docs/Web/API/Window/createImageBitmap) as widely available, but individual decoding behavior varies. [MDN WebCodecs](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API) notes that device codec support varies and that muxing/demuxing require separate handling; video therefore requires a separate feasibility assessment.
+
+Brightness adds up to ±0.18 linear-light channel units. Exposure scales linear light by 2^EV; highlights, shadows, whites and blacks apply luminance-weighted additive masks. Contrast scales distance from 0.18 linear gray. Temperature scales red and blue in opposite directions; tint scales green against red and blue. Saturation scales chroma about luminance, while vibrance applies a smaller chroma-dependent multiplier. These are approximate creative controls, not Lightroom-compatible values.
