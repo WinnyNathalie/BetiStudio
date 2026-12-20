@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from "react";
+import { save, storageError, type Session } from "../projects";
+import type { Edit } from "../engine";
+
+export function useAutosave(session: Session) {
+  const latest = useRef(session.project);
+  const pending = useRef<Promise<boolean> | null>(null);
+  const dirty = useRef(!session.project.revision);
+  const [status, setStatus] = useState(
+    dirty.current ? "Not saved" : "Saved locally",
+  );
+  const [error, setError] = useState(
+    dirty.current
+      ? "Could not save the original. Retry or export before leaving."
+      : "",
+  );
+  useEffect(() => {
+    function warn(e: BeforeUnloadEvent) {
+      if (dirty.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+  function flush(): Promise<boolean> {
+    if (pending.current) return pending.current;
+    if (!dirty.current) return Promise.resolve(true);
+    setStatus("Saving…");
+    async function drain() {
+      try {
+        while (dirty.current) {
+          const snapshot = latest.current;
+          const saved = await save(session, snapshot);
+          dirty.current = snapshot !== latest.current;
+          latest.current = dirty.current
+            ? { ...latest.current, revision: saved.revision }
+            : saved;
+        }
+        const anchor = "#project=" + session.project.id;
+        if (location.hash !== anchor) history.replaceState(null, "", anchor);
+        setStatus("Saved locally");
+        setError("");
+        return true;
+      } catch (e) {
+        setStatus("Not saved");
+        setError(storageError(e));
+        return false;
+      } finally {
+        pending.current = null;
+      }
+    }
+    pending.current = drain();
+    return pending.current;
+  }
+  function change(patch: { edit?: Edit; name?: string; thumbnail?: string }) {
+    latest.current = { ...latest.current, ...patch };
+    dirty.current = true;
+    void flush();
+  }
+  async function leave(action: () => void) {
+    if (
+      (await flush()) ||
+      window.confirm("Changes are not saved. Leave and lose unsaved edits?")
+    )
+      action();
+  }
+  return {
+    status,
+    error,
+    change,
+    flush,
+    leave,
+    name: () => latest.current.name,
+  };
+}

@@ -1,0 +1,106 @@
+import Dexie from "dexie";
+import { initialEdit, type Edit } from "./engine";
+
+export type Project = {
+  id: string;
+  version: 1;
+  name: string;
+  updated: number;
+  edit: Edit;
+  revision: number;
+  sample: boolean;
+  thumbnail: string;
+};
+export type Session = { project: Project; source: Blob };
+const db = new Dexie("BetiStudio");
+db.version(1).stores({ projects: "id,updated", originals: "id" });
+const projects = db.table<Project, string>("projects");
+const originals = db.table<{ id: string; source: Blob }, string>("originals");
+export const listProjects = () =>
+  projects.orderBy("updated").reverse().toArray();
+
+export function thumbnail(image: ImageBitmap | HTMLCanvasElement) {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 360 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw Error("Preview unavailable");
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/webp", 0.78);
+}
+export async function prepare(
+  source: Blob,
+  name: string,
+  sample: boolean,
+): Promise<Session> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(source.type))
+    throw Error("Choose a JPEG, PNG or WebP photo.");
+  const bitmap = await createImageBitmap(source, {
+    imageOrientation: "from-image",
+  }).catch(() => {
+    throw Error("Cannot read this photo. Try a different file.");
+  });
+  try {
+    if (bitmap.width * bitmap.height > 80000000)
+      throw Error("Choose a photo under 80 megapixels.");
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+      n.toString(16).padStart(8, "0"),
+    ).join("");
+    return {
+      source,
+      project: {
+        id,
+        name,
+        version: 1,
+        updated: Date.now(),
+        revision: 0,
+        edit: initialEdit(),
+        sample,
+        thumbnail: thumbnail(bitmap),
+      },
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+export async function reopen(id: string): Promise<Session> {
+  return db.transaction("r", projects, originals, async () => {
+    const project = await projects.get(id);
+    const original = await originals.get(id);
+    if (!project || !original || project.version !== 1)
+      throw Error("This project is unavailable in this browser.");
+    return { project, source: original.source };
+  });
+}
+export async function save(session: Session, next: Project) {
+  const { id, revision } = next;
+  const saved = { ...next, revision: revision + 1, updated: Date.now() };
+  await db.transaction("rw", projects, originals, async () => {
+    if (!revision) {
+      await originals.add({ id, source: session.source });
+      await projects.add(saved);
+    } else {
+      const previous = await projects.get(id);
+      if (previous?.revision !== revision)
+        throw Error(
+          "Project changed in another tab. Export this edit before reopening.",
+        );
+      await projects.put(saved);
+    }
+  });
+  return saved;
+}
+export function storageError(e: unknown) {
+  if (e instanceof Error && e.name === "QuotaExceededError")
+    return "Storage full. Free space and retry or export your photo.";
+  if (e instanceof Error && e.message.startsWith("Project changed"))
+    return e.message;
+  return "Local storage unavailable. Retry or export before leaving.";
+}
+export function removeProject(id: string) {
+  return db.transaction("rw", projects, originals, async () => {
+    await projects.delete(id);
+    await originals.delete(id);
+  });
+}

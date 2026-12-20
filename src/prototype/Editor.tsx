@@ -1,3 +1,5 @@
+import { useAutosave } from "./useAutosave";
+import { thumbnail, type Session } from "../projects";
 import { useViewport } from "./useViewport";
 import { Histogram } from "./Histogram";
 import { histogram } from "../histogram";
@@ -80,17 +82,19 @@ function IconButton({
   );
 }
 export function Editor({
-  image,
+  session,
   onBack,
   onImport,
 }: {
-  image: string;
+  session: Session;
   onBack: () => void;
   onImport: () => void;
 }) {
+  const autosave = useAutosave(session);
+  const [name, setName] = useState(session.project.name);
   const [tool, setTool] = useState<Tool>("Light"),
     [panel, setPanel] = useState(true),
-    [edit, setEdit] = useState<Edit>(initialEdit),
+    [edit, setEdit] = useState<Edit>(session.project.edit),
     [history, setHistory] = useState<Edit[]>([]),
     [redo, setRedo] = useState<Edit[]>([]),
     [tones, setTones] = useState<ReturnType<typeof histogram> | null>(null),
@@ -110,6 +114,7 @@ export function Editor({
   function update(next: Edit) {
     current.current = next;
     setEdit(next);
+    autosave.change({ edit: next });
   }
   function commit(next: Edit) {
     if (JSON.stringify(current.current) === JSON.stringify(next)) return;
@@ -159,14 +164,7 @@ export function Editor({
     let alive = true;
     let loaded: ImageBitmap | null = null;
     setError("");
-    fetch(image)
-      .then((r) => {
-        if (!r.ok) throw Error("Could not open photo.");
-        return r.blob();
-      })
-      .then((blob) =>
-        createImageBitmap(blob, { imageOrientation: "from-image" }),
-      )
+    createImageBitmap(session.source, { imageOrientation: "from-image" })
       .then((b) => {
         loaded = b;
         if (!alive) {
@@ -192,7 +190,7 @@ export function Editor({
       alive = false;
       loaded?.close();
     };
-  }, [image]);
+  }, [session]);
   useEffect(() => {
     if (!bitmap || !canvas.current) return;
     const id = requestAnimationFrame(() => {
@@ -212,6 +210,14 @@ export function Editor({
     return () => cancelAnimationFrame(id);
   }, [bitmap, edit, compare]);
 
+  useEffect(() => {
+    if (!bitmap || compare || edit === session.project.edit) return;
+    const timer = setTimeout(() => {
+      if (canvas.current && current.current === edit)
+        autosave.change({ thumbnail: thumbnail(canvas.current) });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [edit, bitmap, compare, session]);
   const [longEdge, setLongEdge] = useState(1350);
   const crop = bitmap ? geometry(bitmap, edit) : null;
   const limit =
@@ -354,18 +360,36 @@ export function Editor({
   }
   return (
     <div className="editor-shell">
+      {autosave.error && (
+        <div className="storage-warning" role="alert">
+          {autosave.error}
+          <button onClick={() => void autosave.flush()}>Retry</button>
+        </div>
+      )}
       <header className="editor-bar">
         <div className="editor-bar-left">
-          <IconButton label="Back to Home" onClick={onBack}>
+          <IconButton
+            label="Back to Home"
+            onClick={() => void autosave.leave(onBack)}
+          >
             <ArrowLeft size={19} />
           </IconButton>
           <div className="editor-name">
-            <strong>
-              {image.startsWith("/sample/")
-                ? "Mountain light"
-                : "Imported photo"}
-            </strong>
-            <span>Local photo editor</span>
+            <input
+              aria-label="Project name"
+              maxLength={100}
+              value={name}
+              onChange={(e) => {
+                const n = e.target.value;
+                setName(n);
+                if (n.trim()) autosave.change({ name: n.trim() });
+              }}
+              onBlur={() => setName(name.trim() || autosave.name())}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+            <span aria-live="polite">{autosave.status}</span>
           </div>
         </div>
         <div className="editor-bar-center">
@@ -387,7 +411,10 @@ export function Editor({
           </button>
         </div>
         <div className="editor-bar-right">
-          <button className="button import-again" onClick={onImport}>
+          <button
+            className="button import-again"
+            onClick={() => void autosave.leave(onImport)}
+          >
             <ImagePlus size={16} />
             <span>Import</span>
           </button>
@@ -429,7 +456,7 @@ export function Editor({
         <section className="stage-column">
           <div className="stage-top">
             <span>
-              {image.startsWith("/sample/") ? "SAMPLE PHOTO" : "LOCAL PHOTO"}
+              {session.project.sample ? "SAMPLE PHOTO" : "LOCAL PHOTO"}
             </span>
             <span>
               {crop &&
@@ -469,7 +496,7 @@ export function Editor({
                 <Maximize size={15} />
               </IconButton>
             </div>
-            <span>Original preserved</span>
+            <span>{autosave.status}</span>
           </div>
         </section>
         <aside className="inspector">

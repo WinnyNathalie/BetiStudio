@@ -1,11 +1,378 @@
-﻿import { useEffect, useRef, useState } from 'react';
-import { Editor } from './Editor';
-import { ArrowRight, CircleHelp, FolderOpen, Home, ImagePlus, Layers2, MoreHorizontal, Plus, Search, Settings2, Sparkles, Video, X } from 'lucide-react';
+import {
+  listProjects,
+  prepare,
+  reopen,
+  save,
+  removeProject,
+  storageError,
+  type Project,
+  type Session,
+} from "../projects";
+import { useEffect, useRef, useState } from "react";
+import { Editor } from "./Editor";
+import {
+  ArrowRight,
+  CircleHelp,
+  FolderOpen,
+  Home,
+  ImagePlus,
+  Layers2,
+  Trash2,
+  Plus,
+  Search,
+  Settings2,
+  Sparkles,
+  Video,
+  X,
+} from "lucide-react";
 
-const SAMPLE = '/sample/landscape.jpg';
-function Mark(){return <span className="mark"><img src="/mascot/beti-sparkle.png" alt="" /></span>}
-function Backdrop(){return <div className="backdrop" aria-hidden="true"><svg viewBox="0 0 1440 900" preserveAspectRatio="none"><path d="M-80 210 C260 110 520 310 880 200 S1340 230 1540 170 M-80 275 C280 175 540 375 900 265 S1360 295 1540 235 M-80 610 C240 520 580 710 940 590 S1360 630 1540 560"/></svg><div/></div>}
-function Sidebar({onImport}:{onImport:()=>void}){return <aside className="sidebar"><div><div className="logo"><Mark/><strong>BetiStudio</strong></div><div className="side-divider"/><nav aria-label="Primary"><button className="nav-item active"><Home size={17}/>Home</button><button className="nav-item" disabled><FolderOpen size={17}/>Projects</button><button className="nav-item" disabled><Sparkles size={17}/>Presets</button><button className="nav-item" disabled><Layers2 size={17}/>Brand Kit</button></nav><div className="side-divider"/><div className="side-label">WORKSPACE</div><button className="nav-item" onClick={onImport}><ImagePlus size={17}/>Import photo</button></div><div className="sidebar-bottom"><div className="side-divider"/><button className="nav-item" disabled><Settings2 size={17}/>Settings</button><small>LOCAL PHOTO EDITOR</small></div></aside>}
-function HomeView({onOpen,onImport}:{onOpen:()=>void;onImport:()=>void}){return <div className="shell"><Sidebar onImport={onImport}/><main className="home-main"><header className="home-header"><div className="mobile-logo"><Mark/><strong>BetiStudio</strong></div><h1>Home</h1><div className="home-actions"><button className="quiet-action" disabled title="Search is available in a later phase"><Search size={17}/><span>Search projects</span><kbd>/</kbd></button><button className="icon-btn" disabled aria-label="Settings"><Settings2 size={18}/></button></div></header><div className="home-content"><div className="action-row"><div><h2>Start editing</h2></div><div className="start-actions"><button className="button primary" onClick={onImport}><Plus size={17}/> Edit photo</button><button className="button" disabled title="Video editing is planned for a later phase"><Video size={17}/> Edit video <span className="soon">Later</span></button></div></div><section className="home-section"><div className="section-heading"><h2>Recent projects <span>1 sample</span></h2><button className="text-action" disabled>View all <ArrowRight size={14}/></button></div><div className="project-grid"><button className="project-card" onClick={onOpen}><div className="project-image"><img src={SAMPLE} alt="Sample landscape"/><span className="sample-tag">SAMPLE</span></div><div className="project-info"><div><strong>Mountain light</strong><small>Sample photo</small></div><MoreHorizontal size={18}/></div></button><button className="new-project" onClick={onImport}><span><Plus size={20}/></span><strong>Import photo</strong><small>JPG, PNG or WebP</small></button></div></section><section className="home-section looks-section"><div className="section-heading"><h2>Saved looks <span>Preview</span></h2><span className="section-note">Coming later</span></div><div className="looks-grid">{['Natural Daylight','Coastal Blue','Warm Memory','Soft Matte'].map((look,i)=><div className="look" key={look}><div className={'look-image look-'+i}><img src={SAMPLE} alt=""/></div><strong>{look}</strong><small>Sample look</small></div>)}</div></section><div className="home-footnote"><CircleHelp size={15}/> Sample photo and looks are for preview. Projects and looks are not saved yet.</div></div></main><nav className="mobile-nav" aria-label="Mobile navigation"><button className="active"><Home size={20}/><span>Home</span></button><button disabled><FolderOpen size={20}/><span>Projects</span></button><button disabled><Sparkles size={20}/><span>Presets</span></button><button disabled><Settings2 size={20}/><span>Settings</span></button></nav></div>}
-export function Prototype(){const [screen,setScreen]=useState<'home'|'editor'>('home'),[image,setImage]=useState(SAMPLE),[error,setError]=useState('');const input=useRef<HTMLInputElement>(null);const objectUrl=useRef<string|null>(null);useEffect(()=>()=>{if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)},[]);function importFile(file?:File){if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError('Choose a JPEG, PNG or WebP photo.');return}if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=URL.createObjectURL(file);setImage(objectUrl.current);setScreen('editor')}return <><Backdrop/><input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e=>{importFile(e.target.files?.[0]);e.target.value=''}}/>{error&&<div className="notice" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss"><X size={16}/></button></div>}{screen==='home'?<HomeView onOpen={()=>{setImage(SAMPLE);setScreen('editor')}} onImport={()=>input.current?.click()}/>:<Editor key={image} image={image} onBack={()=>setScreen('home')} onImport={()=>input.current?.click()}/>}</>}
+const SAMPLE = "/sample/landscape.jpg";
+function Mark() {
+  return (
+    <span className="mark">
+      <img src="/mascot/beti-sparkle.png" alt="" />
+    </span>
+  );
+}
+function Backdrop() {
+  return (
+    <div className="backdrop" aria-hidden="true">
+      <svg viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <path d="M-80 210 C260 110 520 310 880 200 S1340 230 1540 170 M-80 275 C280 175 540 375 900 265 S1360 295 1540 235 M-80 610 C240 520 580 710 940 590 S1360 630 1540 560" />
+      </svg>
+      <div />
+    </div>
+  );
+}
 
+type LibraryProps = {
+  items: Project[];
+  open: (id: string) => void;
+  importPhoto: () => void;
+  remove: (item: Project) => void;
+};
+function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
+  const [all, setAll] = useState(false);
+  const [query, setQuery] = useState("");
+  const filtered = items.filter((item) =>
+    item.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const visible = all || query ? filtered : filtered.slice(0, 6);
+  const nav = (
+    <>
+      <button
+        className={"nav-item " + (!all ? "active" : "")}
+        onClick={() => {
+          setAll(false);
+          setQuery("");
+        }}
+      >
+        <Home size={17} />
+        Home
+      </button>
+      <button
+        className={"nav-item " + (all ? "active" : "")}
+        onClick={() => setAll(true)}
+      >
+        <FolderOpen size={17} />
+        Projects
+      </button>
+      <button className="nav-item" disabled>
+        <Sparkles size={17} />
+        Presets
+      </button>
+      <button className="nav-item" disabled>
+        <Layers2 size={17} />
+        Brand Kit
+      </button>
+    </>
+  );
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div>
+          <div className="logo">
+            <Mark />
+            <strong>BetiStudio</strong>
+          </div>
+          <div className="side-divider" />
+          <nav aria-label="Primary">{nav}</nav>
+          <div className="side-divider" />
+          <button className="nav-item" onClick={importPhoto}>
+            <ImagePlus size={17} />
+            Import photo
+          </button>
+        </div>
+        <div className="sidebar-bottom">
+          <div className="side-divider" />
+          <button className="nav-item" disabled>
+            <Settings2 size={17} />
+            Settings
+          </button>
+        </div>
+      </aside>
+      <main className="home-main">
+        <header className="home-header">
+          <div className="mobile-logo">
+            <Mark />
+            <strong>BetiStudio</strong>
+          </div>
+          <h1>{all ? "Projects" : "Home"}</h1>
+          <label className="project-search">
+            <Search size={16} />
+            <input
+              type="search"
+              placeholder="Search projects"
+              aria-label="Search projects"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        </header>
+        <div className="home-content">
+          <div className="action-row">
+            <h2>Start editing</h2>
+            <div className="start-actions">
+              <button className="button primary" onClick={importPhoto}>
+                <Plus size={17} /> Edit photo
+              </button>
+              <button className="button" disabled>
+                <Video size={17} /> Edit video{" "}
+                <span className="soon">Later</span>
+              </button>
+            </div>
+          </div>
+          <section className="home-section">
+            <div className="section-heading">
+              <h2>
+                {query
+                  ? "Search results"
+                  : all
+                    ? "All projects"
+                    : "Recent projects"}{" "}
+                <span>{filtered.length}</span>
+              </h2>
+              {!all && items.length > 0 && (
+                <button className="text-action" onClick={() => setAll(true)}>
+                  View all <ArrowRight size={14} />
+                </button>
+              )}
+            </div>
+            {query && !filtered.length && <p>No matching projects.</p>}
+            <div className="project-grid library">
+              {visible.map((item) => (
+                <article className="project-card" key={item.id}>
+                  <button
+                    className="open-project"
+                    onClick={() => open(item.id)}
+                  >
+                    <div className="project-image">
+                      <img src={item.thumbnail} alt="" />
+                    </div>
+                    <div className="project-info">
+                      <div>
+                        <strong>{item.name}</strong>
+                        <small>
+                          {new Date(item.updated).toLocaleString(undefined, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </small>
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    className="delete-project"
+                    aria-label={"Delete " + item.name}
+                    onClick={() => remove(item)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </article>
+              ))}
+              {!query && !all && !items.some((i) => i.sample) && (
+                <button className="project-card" onClick={() => open("sample")}>
+                  <div className="project-image">
+                    <img src={SAMPLE} alt="Sample landscape" />
+                    <span className="sample-tag">SAMPLE</span>
+                  </div>
+                  <div className="project-info">
+                    <strong>Mountain light</strong>
+                  </div>
+                </button>
+              )}
+              {!query && (
+                <button className="new-project" onClick={importPhoto}>
+                  <span>
+                    <Plus size={20} />
+                  </span>
+                  <strong>Import photo</strong>
+                  <small>JPG, PNG or WebP</small>
+                </button>
+              )}
+            </div>
+          </section>
+          {!all && !query && (
+            <section className="home-section looks-section">
+              <div className="section-heading">
+                <h2>
+                  Saved looks <span>Preview</span>
+                </h2>
+                <span className="section-note">Coming later</span>
+              </div>
+              <div className="looks-grid">
+                {[
+                  "Natural Daylight",
+                  "Coastal Blue",
+                  "Warm Memory",
+                  "Soft Matte",
+                ].map((look, i) => (
+                  <div className="look" key={look}>
+                    <div className={"look-image look-" + i}>
+                      <img src={SAMPLE} alt="" />
+                    </div>
+                    <strong>{look}</strong>
+                    <small>Sample look</small>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="home-footnote">
+            <CircleHelp size={15} />
+            Projects stay in this browser. Clearing site data or running out of
+            space can remove them. Export important photos.
+          </div>
+        </div>
+      </main>
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {nav}
+      </nav>
+    </div>
+  );
+}
+export function Prototype() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [items, setItems] = useState<Project[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const input = useRef<HTMLInputElement>(null);
+  async function home() {
+    history.replaceState(null, "", location.pathname + location.search);
+    setSession(null);
+    setBusy(true);
+    try {
+      setItems(await listProjects());
+    } catch (e) {
+      setError(storageError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    const id = location.hash.match(/^#project=([a-f0-9]{32})$/)?.[1];
+    if (id)
+      reopen(id)
+        .then((s) => {
+          if (active) {
+            setSession(s);
+            setBusy(false);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setError("Could not restore this project in this browser.");
+            void home();
+          }
+        });
+    else void home();
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function open(id: string, file?: File) {
+    setBusy(true);
+    setError("");
+    try {
+      let next: Session;
+      if (file || id === "sample") {
+        next = await prepare(
+          file ?? (await (await fetch(SAMPLE)).blob()),
+          file?.name.replace(/\.[^.]+$/, "").slice(0, 100) || "Mountain light",
+          !file,
+        );
+        try {
+          next.project = await save(next, next.project);
+        } catch (e) {
+          setError(storageError(e));
+        }
+      } else next = await reopen(id);
+      if (next.project.revision)
+        history.replaceState(null, "", "#project=" + next.project.id);
+      else history.replaceState(null, "", location.pathname + location.search);
+      setSession(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cannot open this photo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(item: Project) {
+    if (
+      !window.confirm(
+        "Delete " + item.name + " and its local edits? This cannot be undone.",
+      )
+    )
+      return;
+    try {
+      await removeProject(item.id);
+      await home();
+    } catch {
+      setError("Could not delete this project.");
+    }
+  }
+  const importPhoto = () => input.current?.click();
+  return (
+    <>
+      <Backdrop />
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void open("", file);
+          e.target.value = "";
+        }}
+      />
+      {error && (
+        <div className="notice" role="alert">
+          {error}
+          <button onClick={() => setError("")} aria-label="Dismiss">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {busy && <div className="loading-project">Opening…</div>}
+      {session ? (
+        <Editor
+          key={session.project.id}
+          session={session}
+          onBack={home}
+          onImport={importPhoto}
+        />
+      ) : (
+        !busy && (
+          <HomeView
+            items={items}
+            open={open}
+            importPhoto={importPhoto}
+            remove={remove}
+          />
+        )
+      )}
+    </>
+  );
+}

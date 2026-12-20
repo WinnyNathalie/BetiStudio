@@ -121,6 +121,31 @@ try {
       expect(
         Math.max(...preview.map((v, i) => Math.abs(v - result[i + 2]))),
       ).toBeLessThan(45);
+
+      await page.getByLabel("Project name").fill("Coast " + width);
+      await page.getByLabel("Project name").blur();
+      await expect(page.locator(".editor-name span")).toHaveText(
+        "Saved locally",
+      );
+      await page.reload();
+      await expect(page.getByLabel("Project name")).toHaveValue(
+        "Coast " + width,
+      );
+      await expect(page.getByLabel("Exposure value")).toHaveValue("1");
+      await expect.poll(pixel).toEqual(preview);
+      await button("Crop").click();
+      await expect(page.getByLabel("Straighten (deg) value")).toHaveValue("10");
+      await button("Back to Home").click();
+      await page.getByLabel("Search projects").fill("Coast");
+      await page.locator(".open-project").click();
+      await expect.poll(pixel).toEqual(preview);
+      await button("Back to Home").click();
+      page.once("dialog", (dialog) => dialog.accept());
+      await button("Delete Coast " + width).click();
+      await expect(page.locator(".open-project")).toHaveCount(0);
+      await page.reload();
+      await expect(button("Edit photo")).toBeVisible();
+      await expect(page.locator(".open-project")).toHaveCount(0);
       expect(errors).toEqual([]);
       console.log(width, height, result, preview);
       await page.close();

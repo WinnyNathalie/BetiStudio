@@ -357,3 +357,138 @@ select {
 .tone-chart:not([open]) {
   padding-bottom: 0;
 }
+.project-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+  max-width: 48%;
+}
+.project-search input,
+.editor-name input {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+}
+.project-search input {
+  height: 44px;
+}
+.editor-name input {
+  font-weight: 700;
+  padding: 0;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+}
+.library .project-card,
+.library .new-project {
+  width: 100%;
+  position: relative;
+}
+.open-project,
+.delete-project {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.open-project {
+  width: 100%;
+  text-align: left;
+  display: block;
+}
+.open-project .project-info {
+  padding-right: 44px;
+}
+.open-project .project-info div {
+  min-width: 0;
+}
+.open-project strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.delete-project {
+  position: absolute;
+  bottom: 8px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+.delete-project:hover {
+  color: #963423;
+}
+.library .project-card:focus-within {
+  outline: 2px solid var(--navy);
+}
+.loading-project {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #f4f1eccc;
+  z-index: 20;
+}
+.storage-warning {
+  font-size: 12px;
+  padding: 4px 12px;
+  background: #fff1cc;
+  color: #693912;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.storage-warning button {
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .library {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .library .project-info {
+    padding: 10px;
+    min-height: 70px;
+  }
+  .open-project .project-info {
+    padding-right: 36px;
+  }
+  .delete-project {
+    bottom: 4px;
+    right: 0;
+    width: 38px;
+  }
+  .mobile-nav .nav-item {
+    padding: 0;
+    gap: 4px;
+  }
+  .mobile-nav .nav-item.active {
+    background: transparent;
+    box-shadow: none;
+  }
+  .project-search {
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .project-search input {
+    font-size: 12px;
+  }
+  .editor-name input {
+    font-size: 12px;
+  }
+}
