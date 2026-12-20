@@ -1,3 +1,5 @@
+import { Looks, Preview, useLooks, useSample } from "./Looks";
+import type { Look } from "../recipes";
 import {
   listProjects,
   prepare,
@@ -52,6 +54,9 @@ type LibraryProps = {
   remove: (item: Project) => void;
 };
 function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
+  const [library, setLibrary] = useState<Look | "presets" | null>(null);
+  const { list } = useLooks();
+  const sample = useSample();
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
   const filtered = items.filter((item) =>
@@ -77,7 +82,7 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
         <FolderOpen size={17} />
         Projects
       </button>
-      <button className="nav-item" disabled>
+      <button className="nav-item" onClick={() => setLibrary("presets")}>
         <Sparkles size={17} />
         Presets
       </button>
@@ -89,6 +94,9 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
   );
   return (
     <div className="shell">
+      {library && (
+        <Looks start={library} image={sample} close={() => setLibrary(null)} />
+      )}
       <aside className="sidebar">
         <div>
           <div className="logo">
@@ -215,25 +223,25 @@ function HomeView({ items, open, importPhoto, remove }: LibraryProps) {
           {!all && !query && (
             <section className="home-section looks-section">
               <div className="section-heading">
-                <h2>
-                  Saved looks <span>Preview</span>
-                </h2>
-                <span className="section-note">Coming later</span>
+                <h2>Saved looks</h2>
+                <button
+                  className="text-action"
+                  onClick={() => setLibrary("presets")}
+                >
+                  View presets <ArrowRight size={14} />
+                </button>
               </div>
               <div className="looks-grid">
-                {[
-                  "Natural Daylight",
-                  "Coastal Blue",
-                  "Warm Memory",
-                  "Soft Matte",
-                ].map((look, i) => (
-                  <div className="look" key={look}>
-                    <div className={"look-image look-" + i}>
-                      <img src={SAMPLE} alt="" />
-                    </div>
-                    <strong>{look}</strong>
-                    <small>Sample look</small>
-                  </div>
+                {list.slice(0, 4).map((item) => (
+                  <button
+                    className="look home-look"
+                    key={item.id}
+                    onClick={() => setLibrary(item)}
+                  >
+                    <Preview image={sample} values={item.adjustments} />
+                    <strong>{item.name}</strong>
+                    <small>{item.category}</small>
+                  </button>
                 ))}
               </div>
             </section>

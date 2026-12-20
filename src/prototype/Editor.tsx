@@ -1,3 +1,5 @@
+import { Looks } from "./Looks";
+import { Sparkles, ClipboardList } from "lucide-react";
 import { useAutosave } from "./useAutosave";
 import { thumbnail, type Session } from "../projects";
 import { useViewport } from "./useViewport";
@@ -47,7 +49,7 @@ const fields: Record<"Light" | "Color", Adjustment[]> = {
     "whites",
     "blacks",
   ],
-  Color: ["temperature", "tint", "vibrance", "saturation"],
+  Color: ["temperature", "tint", "vibrance", "saturation", "sharpening"],
 };
 const tools = [
   { name: "Light" as Tool, icon: Sun },
@@ -90,6 +92,7 @@ export function Editor({
   onBack: () => void;
   onImport: () => void;
 }) {
+  const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
   const autosave = useAutosave(session);
   const [name, setName] = useState(session.project.name);
   const [tool, setTool] = useState<Tool>("Light"),
@@ -340,6 +343,22 @@ export function Editor({
       setBusy(false);
     }
   }
+  const lookTools = (
+    <>
+      <button disabled={!bitmap} onClick={() => setLibrary("presets")}>
+        <Sparkles size={19} />
+        <span>Presets</span>
+      </button>
+      <button
+        aria-label="Edit Recipe"
+        disabled={!bitmap}
+        onClick={() => setLibrary("recipe")}
+      >
+        <ClipboardList size={19} />
+        <span>Recipe</span>
+      </button>
+    </>
+  );
   function categoryReset() {
     if (tool === "Crop") {
       commit({
@@ -452,6 +471,7 @@ export function Editor({
               <span>{name}</span>
             </button>
           ))}
+          {lookTools}
         </nav>
         <section className="stage-column">
           <div className="stage-top">
@@ -633,7 +653,13 @@ export function Editor({
                           <input
                             type="number"
                             aria-label={`${label(key)} value`}
-                            min={key === "exposure" ? -3 : -100}
+                            min={
+                              key === "exposure"
+                                ? -3
+                                : key === "sharpening"
+                                  ? 0
+                                  : -100
+                            }
                             max={key === "exposure" ? 3 : 100}
                             step={key === "exposure" ? 0.05 : 1}
                             value={edit.adjustments[key]}
@@ -643,7 +669,11 @@ export function Editor({
                               setValue(
                                 key,
                                 Math.max(
-                                  key === "exposure" ? -3 : -100,
+                                  key === "exposure"
+                                    ? -3
+                                    : key === "sharpening"
+                                      ? 0
+                                      : -100,
                                   Math.min(
                                     key === "exposure" ? 3 : 100,
                                     Number(e.target.value),
@@ -664,7 +694,13 @@ export function Editor({
                       <input
                         id={key}
                         type="range"
-                        min={key === "exposure" ? -3 : -100}
+                        min={
+                          key === "exposure"
+                            ? -3
+                            : key === "sharpening"
+                              ? 0
+                              : -100
+                        }
                         max={key === "exposure" ? 3 : 100}
                         step={key === "exposure" ? 0.05 : 1}
                         value={edit.adjustments[key]}
@@ -703,7 +739,20 @@ export function Editor({
             <span>{name}</span>
           </button>
         ))}
+        {lookTools}
       </nav>
+      {library && bitmap && (
+        <Looks
+          image={bitmap}
+          edit={edit}
+          start={library}
+          close={() => setLibrary(null)}
+          onApply={(adjustments) => {
+            setCompare(false);
+            commit({ ...current.current, adjustments });
+          }}
+        />
+      )}
       {exportOpen && (
         <div className="modal-backdrop">
           <div

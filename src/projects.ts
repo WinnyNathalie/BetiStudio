@@ -14,6 +14,9 @@ export type Project = {
 export type Session = { project: Project; source: Blob };
 const db = new Dexie("BetiStudio");
 db.version(1).stores({ projects: "id,updated", originals: "id" });
+db.version(2).stores({ looks: "id", stars: "id" });
+export const looks = db.table<import("./recipes").Look, string>("looks");
+export const stars = db.table<{ id: string }, string>("stars");
 const projects = db.table<Project, string>("projects");
 const originals = db.table<{ id: string; source: Blob }, string>("originals");
 export const listProjects = () =>
@@ -70,6 +73,10 @@ export async function reopen(id: string): Promise<Session> {
     const original = await originals.get(id);
     if (!project || !original || project.version !== 1)
       throw Error("This project is unavailable in this browser.");
+    project.edit.adjustments = {
+      ...initialEdit().adjustments,
+      ...project.edit.adjustments,
+    };
     return { project, source: original.source };
   });
 }

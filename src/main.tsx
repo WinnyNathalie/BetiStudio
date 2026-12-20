@@ -5,7 +5,7 @@ import {initialEdit, render, type Adjustments, type Edit} from './engine';
 import './style.css';
 const groups={Light:['exposure','contrast','highlights','shadows','whites','blacks'],Color:['temperature','tint','vibrance','saturation']} as const;
 type Key=keyof Adjustments;
-const labels:Record<Key,string>={exposure:'Exposure',brightness:'Brightness',contrast:'Contrast',highlights:'Highlights',shadows:'Shadows',whites:'Whites',blacks:'Blacks',temperature:'Temperature',tint:'Tint',vibrance:'Vibrance',saturation:'Saturation'};
+const labels:Record<Key,string>={exposure:'Exposure',brightness:'Brightness',sharpening:'Sharpening',contrast:'Contrast',highlights:'Highlights',shadows:'Shadows',whites:'Whites',blacks:'Blacks',temperature:'Temperature',tint:'Tint',vibrance:'Vibrance',saturation:'Saturation'};
 function App(){
  const [image,setImage]=useState<ImageBitmap|null>(null),[fileName,setFileName]=useState(''),[edit,setEdit]=useState<Edit>(initialEdit),[past,setPast]=useState<Edit[]>([]),[future,setFuture]=useState<Edit[]>([]),[tab,setTab]=useState<'Light'|'Color'|'Crop'>('Light'),[original,setOriginal]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[mobileMenu,setMobileMenu]=useState(false);
  const input=useRef<HTMLInputElement>(null), canvas=useRef<HTMLCanvasElement>(null),editRef=useRef(edit),imageRef=useRef<ImageBitmap|null>(null),transaction=useRef<Edit|null>(null);

@@ -10,6 +10,7 @@ export type Adjustments = {
   tint: number;
   vibrance: number;
   saturation: number;
+  sharpening: number;
 };
 export const neutral: Adjustments = {
   exposure: 0,
@@ -23,6 +24,7 @@ export const neutral: Adjustments = {
   tint: 0,
   vibrance: 0,
   saturation: 0,
+  sharpening: 0,
 };
 export type Edit = {
   adjustments: Adjustments;
@@ -62,7 +64,11 @@ const linear = (v: number) =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const srgb = (v: number) =>
   v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-export function adjustPixels(data: Uint8ClampedArray, a: Adjustments) {
+export function adjustPixels(
+  data: Uint8ClampedArray,
+  a: Adjustments,
+  width = data.length / 4,
+) {
   if (Object.values(a).every((v) => v === 0)) return;
   for (let i = 0; i < data.length; i += 4) {
     let r = linear(data[i] / 255),
@@ -100,6 +106,31 @@ export function adjustPixels(data: Uint8ClampedArray, a: Adjustments) {
     data[i] = Math.round(clamp(srgb(Math.max(0, r))) * 255);
     data[i + 1] = Math.round(clamp(srgb(Math.max(0, g))) * 255);
     data[i + 2] = Math.round(clamp(srgb(Math.max(0, b))) * 255);
+  }
+  // Four-neighbour unsharp mask with a single retained source row.
+  if (a.sharpening > 0 && width > 2) {
+    const stride = width * 4,
+      amount = a.sharpening / 100;
+    let above = data.slice(0, stride);
+    for (let y = stride; y < data.length - stride; y += stride) {
+      const row = data.slice(y, y + stride);
+      for (let x = 4; x < stride - 4; x += 4) {
+        if (
+          !row[x + 3] ||
+          !row[x - 1] ||
+          !row[x + 7] ||
+          !above[x + 3] ||
+          !data[y + stride + x + 3]
+        )
+          continue;
+        for (let i = x; i < x + 3; i++) {
+          const blur =
+            (above[i] + row[i - 4] + row[i + 4] + data[y + stride + i]) / 4;
+          data[y + i] = row[i] + amount * (row[i] - blur);
+        }
+      }
+      above = row;
+    }
   }
 }
 
@@ -169,7 +200,7 @@ export function render(
   if (adjusted || inspect) {
     const pixels = ctx.getImageData(0, 0, width, height);
     if (adjusted) {
-      adjustPixels(pixels.data, edit.adjustments);
+      adjustPixels(pixels.data, edit.adjustments, width);
       ctx.putImageData(pixels, 0, 0);
     }
     inspect?.(pixels.data);

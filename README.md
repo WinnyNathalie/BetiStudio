@@ -15,3 +15,9 @@ Run `node check-editor.mjs` with Google Chrome installed for the browser smoke t
 Pinch on the preview or use the zoom buttons (50-500% of Fit). Drag with a finger or mouse above 100%, or focus the preview and use arrow keys. Fit restores the centered view. Zoom and pan leave crop, history and the exported photo unchanged.
 
 Expand Histogram in the adjustment panel to see brightness across the entire cropped preview. Black and White show the percentages at the two ends of the scale. Compare switches both the preview and the chart to original color.
+
+## Presets and recipes
+
+Choose Recipe in the editor, paste settings or import JSON, review the preview, then apply or save as a preset. Use Presets to preview a look on the current photo, adjust intensity, save current settings or manage favorites. Custom presets are local to this browser. Export their JSON to transfer them. See [recipe examples and ChatGPT prompt](docs/EDIT_RECIPE_SCHEMA.md).
+
+Run `node check-recipes.mjs` with Chrome installed to exercise text and JSON input, validation, saving, undo, reopening, intensity and both apply modes.

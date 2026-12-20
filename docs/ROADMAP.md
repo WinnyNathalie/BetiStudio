@@ -4,7 +4,7 @@ The Salt Linen direction was approved. Phase 2 is underway. Physical device vali
 
 - Phase 0: reference audit, responsive design prototype and approval. Screenshot deliverables and full accessibility verification remain outstanding.
 - Phase 1: functional photo editing, geometry, history, comparison and export. Initial features implemented; real-device testing and remaining geometry features are outstanding.
-- Phase 2: local projects and autosave implemented. Presets, recipes and backup remain pending.
+- Phase 2: local projects and autosave implemented. Presets and Edit Recipe are implemented. Project backup and restore remain pending.
 - Phase 3: batch, advanced tools, optional brand kit and social export.
 - Phase 4: video feasibility and editing.
 - Phase 5: advanced retouching and optional intelligent tools.
