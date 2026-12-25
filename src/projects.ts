@@ -118,3 +118,11 @@ export function removeProject(id: string) {
     await originals.delete(id);
   });
 }
+export async function duplicateProject(id: string) {
+  const { source, project } = await reopen(id);
+  const copyEdit: Edit = JSON.parse(JSON.stringify(project.edit));
+  const copyName = (project.name.trim().slice(0, 94) || "Project") + " copy";
+  const next = await prepare(source, copyName, false, copyEdit);
+  next.project = await save(next, next.project);
+  return next.project;
+}

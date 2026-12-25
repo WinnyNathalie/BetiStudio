@@ -59,6 +59,7 @@ export function AdvancedColor({
 
   function control(key: Key, label: string, offset = 0) {
     const [low, high] = bounds(key);
+    const modified = values[key] !== 0;
     const config = {
       min: low + offset,
       max: high + offset,
@@ -69,9 +70,11 @@ export function AdvancedColor({
       change(key, Math.min(high, Math.max(low, v - offset)));
     }
     return (
-      <div className="adjust" key={key}>
+      <div className="adjust" key={key} data-modified={modified || undefined}>
         <div className="adjust-head">
-          <label htmlFor={key}>{label}</label>
+          <label htmlFor={key} onDoubleClick={() => reset([key])}>
+            {label}
+          </label>
           <div>
             <input
               type="number"
@@ -86,7 +89,7 @@ export function AdvancedColor({
               aria-label={"Reset " + label}
               onClick={() => reset([key])}
             >
-              <RotateCcw size={13} />
+              <RotateCcw size={13} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -94,6 +97,7 @@ export function AdvancedColor({
           id={key}
           type="range"
           {...config}
+          onDoubleClick={() => reset([key])}
           onPointerDown={begin}
           onPointerUp={end}
           onPointerCancel={end}
@@ -300,17 +304,50 @@ export function AdvancedColor({
             stroke={strokes[channel]}
             strokeWidth="2.5"
           />
-          {points.map((p) => (
-            <circle
-              key={p}
-              cx={anchors[p]}
-              cy={255 - table[anchors[p]]}
-              r={point === p ? 7 : 5}
-              strokeWidth="2.5"
-              stroke={strokes[channel]}
-              fill={point === p ? strokes[channel] : "#fff"}
-            />
-          ))}
+          {points.map((p) => {
+            const currentOut = table[anchors[p]];
+            return (
+              <circle
+                key={p}
+                cx={anchors[p]}
+                cy={255 - currentOut}
+                r={point === p ? 7 : 5}
+                strokeWidth="2.5"
+                stroke={strokes[channel]}
+                fill={point === p ? strokes[channel] : "#fff"}
+                tabIndex={0}
+                role="slider"
+                aria-label={`${names[channel]} ${p} tone anchor`}
+                aria-valuemin={0}
+                aria-valuemax={255}
+                aria-valuenow={currentOut}
+                onFocus={() => setPoint(p)}
+                onKeyDown={(e) => {
+                  const step = e.shiftKey ? 10 : 1;
+                  if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+                    e.preventDefault();
+                    begin();
+                    change(
+                      curveKey(channel, p),
+                      Math.min(255, currentOut + step) - anchors[p],
+                    );
+                    end();
+                  } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    begin();
+                    change(
+                      curveKey(channel, p),
+                      Math.max(0, currentOut - step) - anchors[p],
+                    );
+                    end();
+                  } else if (e.key === "Backspace" || e.key === "Delete") {
+                    e.preventDefault();
+                    reset([curveKey(channel, p)]);
+                  }
+                }}
+              />
+            );
+          })}
         </svg>
       </div>
       <div className="advanced-head">

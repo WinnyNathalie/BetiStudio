@@ -1,0 +1,167 @@
+import { neutral, type Adjustments } from "./engine";
+import { applyValues, parseRecipe, type Look } from "./recipes";
+
+export type StageTone = "neutral" | "linen" | "dark";
+export type ExportFormat = "image/jpeg" | "image/png" | "image/webp";
+
+export type BetiPrefs = {
+  stageTone: StageTone;
+  exportFormat: ExportFormat;
+  exportQuality: number;
+};
+
+const PREFS_KEY = "beti:prefs";
+const CLIPBOARD_KEY = "beti:copied-adjustments";
+
+export const defaultPrefs: BetiPrefs = {
+  stageTone: "neutral",
+  exportFormat: "image/jpeg",
+  exportQuality: 92,
+};
+
+export const stageBackgrounds: Record<StageTone, string> = {
+  neutral: "#b9bab9",
+  linen: "#dcd6ca",
+  dark: "#25282c",
+};
+
+export function loadPrefs(): BetiPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...defaultPrefs };
+    const parsed = JSON.parse(raw) as Partial<BetiPrefs>;
+    const stageTone: StageTone =
+      parsed.stageTone === "linen" || parsed.stageTone === "dark"
+        ? parsed.stageTone
+        : "neutral";
+    const exportFormat: ExportFormat =
+      parsed.exportFormat === "image/png" ||
+      parsed.exportFormat === "image/webp"
+        ? parsed.exportFormat
+        : "image/jpeg";
+    const exportQuality =
+      typeof parsed.exportQuality === "number" &&
+      Number.isFinite(parsed.exportQuality)
+        ? Math.max(50, Math.min(100, Math.round(parsed.exportQuality)))
+        : 92;
+    return { stageTone, exportFormat, exportQuality };
+  } catch {
+    return { ...defaultPrefs };
+  }
+}
+
+export function savePrefs(next: BetiPrefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  } catch {
+    /* Local storage may be restricted in private browsing. */
+  }
+}
+
+export function saveCopiedAdjustments(adjustments: Adjustments) {
+  const payload = JSON.stringify({
+    schemaVersion: 1,
+    name: "Copied edits",
+    adjustments,
+  });
+  try {
+    localStorage.setItem(CLIPBOARD_KEY, payload);
+  } catch {
+    /* Ignore quota errors; clipboard copy still works within memory if needed. */
+  }
+  return payload;
+}
+
+export function loadCopiedAdjustments(): Adjustments | null {
+  try {
+    const raw = localStorage.getItem(CLIPBOARD_KEY);
+    if (!raw) return null;
+    const recipe = parseRecipe(raw);
+    return applyValues(neutral, recipe.adjustments, false);
+  } catch {
+    return null;
+  }
+}
+
+export type PresetBundle = {
+  schemaVersion: 1;
+  kind: "beti-preset-library";
+  looks: Look[];
+  favorites: string[];
+};
+
+export function serializePresetBundle(
+  customLooks: Look[],
+  favoriteIds: string[],
+): string {
+  return JSON.stringify(
+    {
+      schemaVersion: 1,
+      kind: "beti-preset-library",
+      looks: customLooks.map((item) => ({
+        id: item.id,
+        name: item.name,
+        adjustments: item.adjustments,
+      })),
+      favorites: favoriteIds,
+    },
+    null,
+    2,
+  );
+}
+
+export function parsePresetBundle(input: string): PresetBundle {
+  if (input.length > 512 * 1024)
+    throw Error("Preset backup file exceeds 512 KB.");
+  let obj: unknown;
+  try {
+    obj = JSON.parse(input);
+  } catch {
+    throw Error("Invalid JSON in preset backup file.");
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj))
+    throw Error("Invalid preset backup format.");
+  const rec = obj as Record<string, unknown>;
+  if (rec.schemaVersion !== 1 || rec.kind !== "beti-preset-library")
+    throw Error("Choose a valid BetiStudio preset library backup (.json).");
+  if (!Array.isArray(rec.looks) || !Array.isArray(rec.favorites))
+    throw Error("Preset backup is missing looks or favorites list.");
+  if (rec.looks.length > 200 || rec.favorites.length > 500)
+    throw Error("Preset backup exceeds the 200-preset limit.");
+
+  const validatedLooks: Look[] = rec.looks.map((entry, idx) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+      throw Error(`Invalid preset at position ${idx + 1}.`);
+    const item = entry as Record<string, unknown>;
+    const id =
+      typeof item.id === "string" && item.id.trim() && item.id.length <= 120
+        ? item.id.trim()
+        : crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const parsed = parseRecipe(
+      JSON.stringify({
+        schemaVersion: 1,
+        name: item.name,
+        adjustments: item.adjustments,
+      }),
+    );
+    return {
+      id,
+      schemaVersion: 1,
+      name: parsed.name,
+      category: "Custom",
+      favorite: false,
+      adjustments: parsed.adjustments,
+    };
+  });
+
+  const favorites = rec.favorites.filter(
+    (f): f is string => typeof f === "string" && f.length > 0 && f.length <= 120,
+  );
+
+  return {
+    schemaVersion: 1,
+    kind: "beti-preset-library",
+    looks: validatedLooks,
+    favorites,
+  };
+}

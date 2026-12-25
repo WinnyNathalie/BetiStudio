@@ -36,11 +36,15 @@
   margin-top: 18px;
   font-weight: 600;
 }
-.batch select,
 .batch textarea,
 .batch input[type="range"],
 .batch progress {
   display: block;
+}
+.batch select,
+.batch textarea,
+.batch input[type="range"],
+.batch progress {
   accent-color: var(--navy);
   width: 100%;
   margin-top: 8px;
@@ -71,9 +75,16 @@
   justify-content: center;
   color: var(--muted);
   text-align: center;
-  border: 1px dashed #9ca7b1;
+  border: 1.5px dashed rgba(36, 59, 85, 0.34);
   background: #ffffff55;
   padding: 10px;
+  font: inherit;
+}
+.batch-empty:hover,
+.batch-empty.is-dragging {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: var(--navy);
+  color: var(--ink);
 }
 .batch-heading,
 .batch-preview div,

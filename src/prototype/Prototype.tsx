@@ -1,10 +1,15 @@
 import { Batch } from "./Batch";
 import { Offline } from "./Offline";
+import { SettingsDialog } from "./SettingsDialog";
+import { BrandKitDialog } from "./BrandKitDialog";
+import { HelpDialog } from "./HelpDialog";
 import { downloadBackup, unpack } from "../backup";
-import { ArchiveRestore, Archive } from "lucide-react";
+import { ArchiveRestore, Archive, Copy } from "lucide-react";
 import { Looks, Preview, useLooks, useSample } from "./Looks";
-import type { Look } from "../recipes";
+import { applyValues, type Look } from "../recipes";
+import { initialEdit } from "../engine";
 import {
+  duplicateProject,
   listProjects,
   prepare,
   reopen,
@@ -36,7 +41,7 @@ const SAMPLE = "/sample/landscape.jpg";
 function Mark() {
   return (
     <span className="mark">
-      <img src="/mascot/beti-sparkle.png" alt="" />
+      <img src="/mascot/beti-sparkle.png" alt="" width={48} height={48} />
     </span>
   );
 }
@@ -55,9 +60,10 @@ type LibraryProps = {
   items: Project[];
   refresh: () => void;
   open: (id: string) => void;
-  importPhoto: () => void;
+  importPhoto: (preset?: Look["adjustments"]) => void;
   remove: (item: Project) => void;
   restore: (file: File) => void;
+  dropFiles: (files: FileList) => void;
 };
 function HomeView({
   refresh,
@@ -66,11 +72,29 @@ function HomeView({
   importPhoto,
   remove,
   restore,
+  dropFiles,
 }: LibraryProps) {
   const [batch, setBatch] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [brandOpen, setBrandOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState("");
   const [warning, setWarning] = useState("");
+  async function duplicate(id: string) {
+    setSaving(id);
+    setWarning("");
+    try {
+      await duplicateProject(id);
+      refresh();
+    } catch (e) {
+      setWarning(storageError(e));
+    } finally {
+      setSaving("");
+    }
+  }
   async function backup(id: string) {
     setSaving(id);
     setWarning("");
@@ -94,7 +118,7 @@ function HomeView({
     item.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const visible = all || query ? filtered : filtered.slice(0, 6);
-  const nav = (
+  const renderNav = (mobile = false) => (
     <>
       <button
         className={"nav-item " + (!all ? "active" : "")}
@@ -103,28 +127,107 @@ function HomeView({
           setQuery("");
         }}
       >
-        <Home size={17} />
+        <Home size={17} aria-hidden="true" />
         Home
       </button>
       <button
         className={"nav-item " + (all ? "active" : "")}
         onClick={() => setAll(true)}
       >
-        <FolderOpen size={17} />
+        <FolderOpen size={17} aria-hidden="true" />
         Projects
       </button>
       <button className="nav-item" onClick={() => setLibrary("presets")}>
-        <Sparkles size={17} />
+        <Sparkles size={17} aria-hidden="true" />
         Presets
       </button>
-      <button className="nav-item" disabled>
-        <Layers2 size={17} />
+      <button className="nav-item" onClick={() => setBrandOpen(true)}>
+        <Layers2 size={17} aria-hidden="true" />
         Brand Kit
       </button>
+      {mobile && (
+        <button className="nav-item" onClick={() => setSettingsOpen(true)}>
+          <Settings2 size={17} aria-hidden="true" />
+          Settings
+        </button>
+      )}
     </>
   );
+  const modalActive = Boolean(
+    batch || library || settingsOpen || brandOpen || helpOpen,
+  );
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      if (modalActive) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement
+      )
+        return;
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        const img = Array.from(files).find((f) =>
+          ["image/jpeg", "image/png", "image/webp"].includes(f.type),
+        );
+        if (img) {
+          e.preventDefault();
+          const dt = new DataTransfer();
+          dt.items.add(
+            new File([img], img.name || "Pasted photo.png", { type: img.type }),
+          );
+          dropFiles(dt.files);
+        }
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (modalActive) return;
+      if (
+        e.key === "?" &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault();
+        setHelpOpen(true);
+      }
+    }
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [modalActive, dropFiles]);
   return (
-    <div className="shell">
+    <div
+      className={"shell" + (dragging ? " is-dragging" : "")}
+      onDragEnter={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        if (!modalActive) dropFiles(e.dataTransfer.files);
+      }}
+    >
+      {dragging && !modalActive && (
+        <div className="drop-banner" aria-live="polite">
+          Drop a photo (JPG, PNG, WebP) or .beti backup to open
+        </div>
+      )}
       {batch && (
         <Batch
           projects={items}
@@ -139,8 +242,29 @@ function HomeView({
         />
       )}
       {library && (
-        <Looks start={library} image={sample} close={() => setLibrary(null)} />
+        <Looks
+          start={library}
+          image={sample}
+          close={() => setLibrary(null)}
+          onImport={(adjustments) => {
+            setLibrary(null);
+            importPhoto(adjustments);
+          }}
+        />
       )}
+      {brandOpen && (
+        <BrandKitDialog
+          sampleImage={sample}
+          onClose={() => setBrandOpen(false)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          projectCount={items.length}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       <aside className="sidebar">
         <div>
           <div className="logo">
@@ -148,17 +272,17 @@ function HomeView({
             <strong>BetiStudio</strong>
           </div>
           <div className="side-divider" />
-          <nav aria-label="Primary">{nav}</nav>
+          <nav aria-label="Primary">{renderNav(false)}</nav>
           <div className="side-divider" />
-          <button className="nav-item" onClick={importPhoto}>
-            <ImagePlus size={17} />
+          <button className="nav-item" onClick={() => importPhoto()}>
+            <ImagePlus size={17} aria-hidden="true" />
             Import photo
           </button>
         </div>
         <div className="sidebar-bottom">
           <div className="side-divider" />
-          <button className="nav-item" disabled>
-            <Settings2 size={17} />
+          <button className="nav-item" onClick={() => setSettingsOpen(true)}>
+            <Settings2 size={17} aria-hidden="true" />
             Settings
           </button>
         </div>
@@ -170,23 +294,34 @@ function HomeView({
             <strong>BetiStudio</strong>
           </div>
           <h1>{all ? "Projects" : "Home"}</h1>
-          <label className="project-search">
-            <Search size={16} />
-            <input
-              type="search"
-              placeholder="Search projects"
-              aria-label="Search projects"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
+          <div className="home-header-tools">
+            <label className="project-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search projects"
+                aria-label="Search projects"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="icon-btn help-trigger"
+              title="Help and shortcuts (?)"
+              aria-label="Help and shortcuts"
+              onClick={() => setHelpOpen(true)}
+            >
+              <CircleHelp size={18} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <div className="home-content">
           <div className="action-row">
             <h2>Start editing</h2>
             <div className="start-actions">
-              <button className="button primary" onClick={importPhoto}>
-                <Plus size={17} /> Edit photo
+              <button className="button primary" onClick={() => importPhoto()}>
+                <Plus size={17} aria-hidden="true" /> Edit photo
               </button>
               <button className="button" onClick={() => setBatch(true)}>
                 <Images size={17} />
@@ -228,7 +363,14 @@ function HomeView({
                 </button>
               )}
             </div>
-            {query && !filtered.length && <p>No matching projects.</p>}
+            {query && !filtered.length && (
+              <div className="empty-search">
+                <p>No projects match &ldquo;{query.trim()}&rdquo;.</p>
+                <button className="button" onClick={() => setQuery("")}>
+                  Clear search
+                </button>
+              </div>
+            )}
             {warning && <p role="alert">{warning}</p>}
             <div className="project-grid library">
               {visible.map((item) => (
@@ -258,15 +400,25 @@ function HomeView({
                     disabled={!!saving}
                     onClick={() => void backup(item.id)}
                   >
-                    <Archive size={15} />
+                    <Archive size={15} aria-hidden="true" />
                     {saving === item.id ? "Preparing…" : "Back up"}
                   </button>
                   <button
+                    className="duplicate-project"
+                    title={"Duplicate " + item.name}
+                    aria-label={"Duplicate " + item.name}
+                    disabled={!!saving}
+                    onClick={() => void duplicate(item.id)}
+                  >
+                    <Copy size={15} aria-hidden="true" />
+                  </button>
+                  <button
                     className="delete-project"
+                    title={"Delete " + item.name}
                     aria-label={"Delete " + item.name}
                     onClick={() => remove(item)}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={15} aria-hidden="true" />
                   </button>
                 </article>
               ))}
@@ -282,12 +434,15 @@ function HomeView({
                 </button>
               )}
               {!query && (
-                <button className="new-project" onClick={importPhoto}>
+                <button
+                  className="new-project"
+                  onClick={() => importPhoto()}
+                >
                   <span>
-                    <Plus size={20} />
+                    <Plus size={20} aria-hidden="true" />
                   </span>
                   <strong>Import photo</strong>
-                  <small>JPG, PNG or WebP</small>
+                  <small>Drop, paste (Ctrl+V), or browse</small>
                 </button>
               )}
             </div>
@@ -328,7 +483,7 @@ function HomeView({
         </div>
       </main>
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {nav}
+        {renderNav(true)}
       </nav>
     </div>
   );
@@ -339,6 +494,7 @@ export function Prototype() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const input = useRef<HTMLInputElement>(null);
+  const pendingPreset = useRef<Look["adjustments"] | undefined>(undefined);
   async function home() {
     history.replaceState(null, "", location.pathname + location.search);
     setSession(null);
@@ -373,16 +529,32 @@ export function Prototype() {
       active = false;
     };
   }, []);
-  async function open(id: string, file?: File) {
+  async function open(
+    id: string,
+    file?: File,
+    presetAdjustments?: Look["adjustments"],
+  ) {
     setBusy(true);
     setError("");
     try {
       let next: Session;
       if (file || id === "sample") {
+        const base = initialEdit();
+        const seededEdit = presetAdjustments
+          ? {
+              ...base,
+              adjustments: applyValues(
+                base.adjustments,
+                presetAdjustments,
+                false,
+              ),
+            }
+          : undefined;
         next = await prepare(
           file ?? (await (await fetch(SAMPLE)).blob()),
           file?.name.replace(/\.[^.]+$/, "").slice(0, 100) || "Mountain light",
           !file,
+          seededEdit,
         );
         try {
           next.project = await save(next, next.project);
@@ -436,7 +608,16 @@ export function Prototype() {
       setError("Could not delete this project.");
     }
   }
-  const importPhoto = () => input.current?.click();
+  const importPhoto = (preset?: Look["adjustments"]) => {
+    pendingPreset.current = preset;
+    input.current?.click();
+  };
+  const dropFiles = (files: FileList) => {
+    const first = files[0];
+    if (!first) return;
+    if (first.name.toLowerCase().endsWith(".beti")) void restore(first);
+    else void open("", first);
+  };
   return (
     <>
       <Backdrop />
@@ -447,7 +628,9 @@ export function Prototype() {
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) void open("", file);
+          const preset = pendingPreset.current;
+          pendingPreset.current = undefined;
+          if (file) void open("", file, preset);
           e.target.value = "";
         }}
       />
@@ -482,6 +665,7 @@ export function Prototype() {
             importPhoto={importPhoto}
             remove={remove}
             restore={restore}
+            dropFiles={dropFiles}
           />
         )
       )}

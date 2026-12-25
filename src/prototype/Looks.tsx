@@ -98,6 +98,7 @@ type Props = {
   image?: ImageBitmap;
   edit?: Edit;
   onApply?: (values: Adjustments) => void;
+  onImport?: (values: Adjustments) => void;
   close: () => void;
   start: Look | "recipe" | "presets";
 };
@@ -105,6 +106,7 @@ export function Looks({
   image,
   edit = sampleEdit,
   onApply,
+  onImport,
   close,
   start,
 }: Props) {
@@ -118,6 +120,8 @@ export function Looks({
   const [filter, setFilter] = useState("All");
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState("");
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -160,6 +164,7 @@ export function Looks({
     setIntensity(100);
     setMessage("");
     setDraft("");
+    setRenaming(false);
   }
   function load(text: string) {
     setRaw(text);
@@ -415,14 +420,8 @@ export function Looks({
                   <>
                     <button
                       onClick={() => {
-                        const name = window
-                          .prompt("Rename preset", selected.name)
-                          ?.trim();
-                        if (name && name.length <= 100)
-                          void task(
-                            () => looks.update(id, { name }),
-                            "Preset renamed.",
-                          );
+                        setRenameText(selected.name);
+                        setRenaming(true);
                       }}
                     >
                       Rename
@@ -434,6 +433,7 @@ export function Looks({
                             await looks.delete(id);
                             await stars.delete(id);
                             setId("");
+                            setRenaming(false);
                           }, "Preset deleted.");
                       }}
                     >
@@ -442,6 +442,52 @@ export function Looks({
                   </>
                 )}
               </div>
+              {renaming && selected.category === "Custom" && (
+                <div className="inline-rename">
+                  <label>
+                    New preset name
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={renameText}
+                      onChange={(e) => setRenameText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.stopPropagation();
+                          setRenaming(false);
+                        }
+                        if (e.key === "Enter") {
+                          const nextName = renameText.trim();
+                          if (nextName && nextName.length <= 100) {
+                            void task(async () => {
+                              await looks.update(id, { name: nextName });
+                              setRenaming(false);
+                            }, "Preset renamed.");
+                          }
+                        }
+                      }}
+                    />
+                  </label>
+                  <div className="look-actions">
+                    <button
+                      className="primary button"
+                      disabled={!renameText.trim()}
+                      onClick={() => {
+                        const nextName = renameText.trim();
+                        if (nextName && nextName.length <= 100) {
+                          void task(async () => {
+                            await looks.update(id, { name: nextName });
+                            setRenaming(false);
+                          }, "Preset renamed.");
+                        }
+                      }}
+                    >
+                      Save name
+                    </button>
+                    <button onClick={() => setRenaming(false)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </>
           )}
           {(source || (!recipe && onApply)) && (
@@ -469,6 +515,14 @@ export function Looks({
                     }}
                   >
                     {recipe ? "Apply recipe" : "Apply preset"}
+                  </button>
+                )}
+                {source && !onApply && onImport && (
+                  <button
+                    className="primary button"
+                    onClick={() => onImport(values)}
+                  >
+                    Import photo with look
                   </button>
                 )}
               </div>

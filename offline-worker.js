@@ -11,7 +11,10 @@ self.addEventListener("install", (event) => {
       ),
   );
 });
-// Wait for open editors to close before replacing the previous build.
+// Wait for open editors to close before replacing the previous build, unless requested by the user.
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") self.skipWaiting();
+});
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {

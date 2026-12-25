@@ -106,6 +106,19 @@ export function Batch({
   const [saved, setSaved] = useState(false);
   const [started, setStarted] = useState(false);
   const [size, setSize] = useState("2048");
+  const [dragging, setDragging] = useState(false);
+  function addFileList(list: FileList | null) {
+    const allowed = Array.from(list ?? []).filter((f) =>
+      ["image/jpeg", "image/png", "image/webp"].includes(f.type),
+    );
+    if (!allowed.length) return;
+    const files = allowed.map((file) => ({
+      file,
+      key: nextId.current++,
+      name: file.name.replace(/\.[^.]+$/, "").trim() || "Photo",
+    }));
+    setPhotos((prev) => [...prev, ...files]);
+  }
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -278,14 +291,27 @@ export function Batch({
       ) : (
         <>
           <div className="batch-grid">
-            <section>
+            <section
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) {
+                  e.preventDefault();
+                  setDragging(true);
+                }
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                addFileList(e.dataTransfer.files);
+              }}
+            >
               <div className="batch-heading">
                 <h3>Photos ({photos.length})</h3>
                 <button
                   className="button"
                   onClick={() => input.current?.click()}
                 >
-                  <Plus size={16} />
+                  <Plus size={16} aria-hidden="true" />
                   Add photos
                 </button>
               </div>
@@ -297,14 +323,7 @@ export function Batch({
                 multiple
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => {
-                  const files = Array.from(e.target.files ?? []).map(
-                    (file) => ({
-                      file,
-                      key: nextId.current++,
-                      name: file.name.replace(/\.[^.]+$/, "").trim() || "Photo",
-                    }),
-                  );
-                  setPhotos((prev) => [...prev, ...files]);
+                  addFileList(e.target.files);
                   e.target.value = "";
                 }}
               />
@@ -330,11 +349,15 @@ export function Batch({
                 </details>
               )}
               {!focus ? (
-                <div className="batch-empty">
-                  <Images size={34} />
-                  <strong>Add photos to preview your look</strong>
+                <button
+                  type="button"
+                  className={"batch-empty" + (dragging ? " is-dragging" : "")}
+                  onClick={() => input.current?.click()}
+                >
+                  <Images size={34} aria-hidden="true" />
+                  <strong>Add or drop photos to preview your look</strong>
                   <span>JPEG, PNG or WebP</span>
-                </div>
+                </button>
               ) : (
                 <>
                   <BatchPreview

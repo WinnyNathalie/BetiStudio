@@ -62,6 +62,16 @@
   color: inherit;
   min-height: 44px;
 }
+.inline-rename {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.inline-rename label {
+  margin-top: 0;
+}
 .looks-dialog button {
   font-size: 12px;
   font-weight: 600;
@@ -95,10 +105,13 @@
   font-weight: 600;
   margin: 12px 0;
 }
-.look-columns input,
-.look-columns select,
+.look-columns input:not([hidden]),
 .look-columns textarea {
   display: block;
+}
+.look-columns input:not([hidden]),
+.look-columns select,
+.look-columns textarea {
   width: 100%;
   margin-top: 7px;
   accent-color: var(--navy);

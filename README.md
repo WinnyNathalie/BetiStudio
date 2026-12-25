@@ -1,6 +1,8 @@
 # BetiStudio
 
-BetiStudio is a local-first photo editor in development. Start with `npm install` and `npm run dev`; open the local URL printed by Vite. Select the sample photo or import JPEG, PNG or WebP. The current editor supports basic light and color adjustments, free and fixed-ratio crop, straightening, rotation, flips, comparison, history and JPEG/PNG/WebP download. See [known limitations](docs/KNOWN_LIMITATIONS.md) before use.
+BetiStudio is a local-first photo editor that runs entirely in the browser with no account, backend, or automatic upload. Start with `npm install` and `npm run dev`; open the local URL printed by Vite. Select the sample photo, import JPEG, PNG or WebP files, drop a file onto Home, or paste an image with `Ctrl/Cmd + V`.
+
+The editor supports one-click **Auto tone**, light and color sliders, **White Balance Eyedropper**, HSL, five-point RGB/channel Tone Curves, three-way Color Grading, Clarity/Texture/Dehaze/Vignette/Grain, selective **Brush / Linear / Radial masks**, interactive **Crop** corner handles and drag-to-reframe, **Split** before/after comparison, **Histogram clipping** warnings, project duplication, **Copy/Paste edits**, **Brand Kit** watermarks, **Social matte framing** (`4:5`, `1:1`, `9:16`, gallery borders), **Batch edit**, and offline PWA installation. Press `?` or click the help icon in the top bar for the in-app quick guide and keyboard shortcuts. See [known limitations](docs/KNOWN_LIMITATIONS.md) before use.
 
 The original is not overwritten. The editor saves the original and edits locally in IndexedDB. Wait for Saved locally before refreshing. Refresh restores the project from its URL. Use Projects to reopen earlier photos in the same browser profile and origin (including port). Click the project name to rename it. Clearing site data or browser eviction can erase local projects. Export important photos separately. There is no automatic upload or account. Plus Jakarta Sans is bundled locally. The sample image source and design audit are in [designs.md](designs.md); supplied mascot assets are stored unmodified in `public/mascot`.
 
@@ -19,6 +21,14 @@ Run `node check-editor.mjs` with Google Chrome installed for the browser smoke t
 5. Wait for the report. Stopping finishes the current photo. Save any ZIP before closing the dialog or reviewing remaining photos. Completed project copies persist even when stopped.
 
 Run `node check-batch.mjs` after building for the offline Chrome batch test.
+
+## Deploy and host
+
+BetiStudio compiles to a pure static bundle in `dist` with zero server runtime or environment secrets:
+
+1. Build command: `npm run build` (runs TypeScript check, Vite production bundle, and `build-offline.mjs` to generate `dist/sw.js`).
+2. Output directory: `dist`.
+3. Host at the **root** of an HTTPS domain or subdomain (such as Vercel, Cloudflare Pages, or Netlify, e.g. `https://betistudio.example.com/`). Both `vercel.json` and `public/_headers` are included so `/sw.js`, `/index.html`, and `/manifest.webmanifest` revalidate cleanly on every deploy while hashed `/assets/*` files are cached immutably. Avoid subdirectory paths (such as `example.com/subfolder/`) because the PWA manifest and Service Worker scope target `/`.
 
 ## Install and work offline
 

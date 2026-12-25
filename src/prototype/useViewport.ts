@@ -49,7 +49,23 @@ export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
     if (!image) return;
     const observer = new ResizeObserver(() => move(1));
     observer.observe(image);
-    return () => observer.disconnect();
+    const stage = image.parentElement;
+    function onWheel(e: WheelEvent) {
+      if (!stage) return;
+      e.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const cursor = {
+        x: e.clientX - rect.left - rect.width / 2,
+        y: e.clientY - rect.top - rect.height / 2,
+      };
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0018));
+      move(factor, cursor, cursor);
+    }
+    stage?.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      stage?.removeEventListener("wheel", onWheel);
+    };
   }, [canvas]);
   function point(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -85,6 +101,21 @@ export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
     onPointerCancel: release,
     onLostPointerCapture: release,
     onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        move((view.scale + 0.25) / view.scale);
+        return;
+      }
+      if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        move((view.scale - 0.25) / view.scale);
+        return;
+      }
+      if (e.key === "0") {
+        e.preventDefault();
+        setView(fit);
+        return;
+      }
       const offsets: Record<string, Point> = {
         ArrowLeft: { x: 32, y: 0 },
         ArrowRight: { x: -32, y: 0 },

@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type RefObject } from "react";
+import { RotateCcw } from "lucide-react";
 import {
   emptyMask,
   masksOf,
@@ -437,7 +438,9 @@ export function BrushPanel({
       <h3>Local adjustments</h3>
       {localKeys.map((key) => {
         const max = localControls[key];
+        const modified = mask[key] !== 0;
         const label = key[0].toUpperCase() + key.slice(1);
+        const resetLocal = () => save({ ...mask, [key]: 0 });
         const config = {
           min: -max,
           max,
@@ -450,21 +453,37 @@ export function BrushPanel({
             }),
         };
         return (
-          <div className="adjust" key={key}>
+          <div
+            className="adjust"
+            key={key}
+            data-modified={modified || undefined}
+          >
             <div className="adjust-head">
-              <label htmlFor={"local-" + key}>{label}</label>
-              <input
-                type="number"
-                aria-label={"Local " + key + " value"}
-                {...config}
-                onFocus={begin}
-                onBlur={end}
-              />
+              <label htmlFor={"local-" + key} onDoubleClick={resetLocal}>
+                {label}
+              </label>
+              <div>
+                <input
+                  type="number"
+                  aria-label={"Local " + key + " value"}
+                  {...config}
+                  onFocus={begin}
+                  onBlur={end}
+                />
+                <button
+                  className="mini-reset"
+                  aria-label={"Reset local " + label}
+                  onClick={resetLocal}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <input
               type="range"
               id={"local-" + key}
               {...config}
+              onDoubleClick={resetLocal}
               onPointerDown={begin}
               onPointerUp={end}
               onPointerCancel={end}
