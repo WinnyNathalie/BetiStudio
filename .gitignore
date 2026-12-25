@@ -2,3 +2,5 @@
 dist/
 *.tsbuildinfo
 .vercel/
+.vercel
+.env*
