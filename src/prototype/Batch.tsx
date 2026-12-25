@@ -11,7 +11,7 @@ import {
 import { decodePhoto, type Project } from "../projects";
 import { render, type Edit } from "../engine";
 import { parseRecipe } from "../recipes";
-import { useLooks } from "./Looks";
+import { useLooks, AI_RECIPE_PROMPT } from "./Looks";
 import "./batch.css";
 
 function BatchPreview({
@@ -107,6 +107,7 @@ export function Batch({
   const [started, setStarted] = useState(false);
   const [size, setSize] = useState("2048");
   const [dragging, setDragging] = useState(false);
+  const [promptCopied, setPromptCopied] = useState(false);
   function addFileList(list: FileList | null) {
     const allowed = Array.from(list ?? []).filter((f) =>
       ["image/jpeg", "image/png", "image/webp"].includes(f.type),
@@ -398,8 +399,23 @@ export function Batch({
               </div>
               {recipe ? (
                 <>
+                  <div className="recipe-helper">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(AI_RECIPE_PROMPT);
+                          setPromptCopied(true);
+                        } catch {
+                          setRaw(AI_RECIPE_PROMPT);
+                        }
+                      }}
+                    >
+                      {promptCopied ? "AI prompt copied" : "Copy AI prompt"}
+                    </button>
+                  </div>
                   <label>
-                    Paste ChatGPT adjustments or JSON
+                    Paste adjustments or JSON
                     <textarea
                       aria-label="Batch recipe"
                       spellCheck={false}

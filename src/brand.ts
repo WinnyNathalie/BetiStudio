@@ -2,9 +2,12 @@ export type FrameStyle =
   | "none"
   | "border-4"
   | "border-8"
+  | "polaroid-4x5"
+  | "marketplace-1x1"
   | "social-4x5"
   | "social-1x1"
-  | "social-9x16";
+  | "social-9x16"
+  | "story-blur-9x16";
 
 export type MatteColor = "white" | "linen" | "charcoal";
 
@@ -12,6 +15,7 @@ export type BrandPosition =
   | "bottom-right"
   | "bottom-left"
   | "bottom-center"
+  | "margin-bottom"
   | "top-right"
   | "top-left";
 
@@ -25,6 +29,7 @@ export type BrandKitConfig = {
   scale: BrandScale;
   opacity: number;
   tone: "light" | "dark";
+  showDateStamp?: boolean;
 };
 
 export const defaultBrandKit: BrandKitConfig = {
@@ -54,6 +59,7 @@ export function loadBrandKit(): BrandKitConfig {
       "bottom-right",
       "bottom-left",
       "bottom-center",
+      "margin-bottom",
       "top-right",
       "top-left",
     ];
@@ -78,6 +84,7 @@ export function loadBrandKit(): BrandKitConfig {
           ? Math.max(15, Math.min(100, Math.round(p.opacity)))
           : 78,
       tone: p.tone === "dark" ? "dark" : "light",
+      showDateStamp: Boolean(p.showDateStamp),
     };
   } catch {
     return { ...defaultBrandKit };
@@ -93,7 +100,9 @@ export function saveBrandKit(config: BrandKitConfig) {
 }
 
 export function hasBrandContent(config: BrandKitConfig) {
-  return Boolean(config.text.trim() || config.logoDataUrl);
+  return Boolean(
+    config.text.trim() || config.logoDataUrl || config.showDateStamp,
+  );
 }
 
 export function computeFramedDimensions(
@@ -144,21 +153,43 @@ export function computeFramedDimensions(
     };
   }
 
+  if (frameStyle === "polaroid-4x5") {
+    const baseLong = Math.max(photoWidth, photoHeight);
+    const canvasHeight = baseLong;
+    const canvasWidth = Math.max(1, Math.round(baseLong * (4 / 5)));
+    const sidePad = Math.round(canvasWidth * 0.065);
+    const topPad = Math.round(canvasHeight * 0.055);
+    const bottomPad = Math.round(canvasHeight * 0.155);
+    const availW = Math.max(1, canvasWidth - sidePad * 2);
+    const availH = Math.max(1, canvasHeight - topPad - bottomPad);
+    const fit = Math.min(availW / photoWidth, availH / photoHeight);
+    const drawWidth = Math.max(1, Math.round(photoWidth * fit));
+    const drawHeight = Math.max(1, Math.round(photoHeight * fit));
+    return {
+      canvasWidth,
+      canvasHeight,
+      drawX: Math.round((canvasWidth - drawWidth) / 2),
+      drawY: topPad + Math.round((availH - drawHeight) / 2),
+      drawWidth,
+      drawHeight,
+    };
+  }
+
   const targetAspect =
     frameStyle === "social-4x5"
       ? 4 / 5
-      : frameStyle === "social-1x1"
+      : frameStyle === "social-1x1" || frameStyle === "marketplace-1x1"
         ? 1
         : 9 / 16;
 
-  // Keep the photo's chosen long edge as the target canvas basis (minimum 1080 on social templates when reasonable).
+  // Keep the photo's chosen long edge as the target canvas basis.
   const baseLong = Math.max(photoWidth, photoHeight);
   const canvasWidth =
     targetAspect >= 1 ? baseLong : Math.max(1, Math.round(baseLong * targetAspect));
   const canvasHeight =
     targetAspect <= 1 ? baseLong : Math.max(1, Math.round(baseLong / targetAspect));
 
-  const margin = 0.04;
+  const margin = frameStyle === "marketplace-1x1" ? 0.055 : 0.04;
   const availW = canvasWidth * (1 - margin * 2);
   const availH = canvasHeight * (1 - margin * 2);
   const fit = Math.min(availW / photoWidth, availH / photoHeight);
@@ -180,9 +211,24 @@ export function drawBrandWatermark(
   bounds: { x: number; y: number; width: number; height: number },
   brand: BrandKitConfig,
   logoImage?: HTMLImageElement | ImageBitmap | null,
+  canvasSize?: { width: number; height: number },
+  matteTone?: MatteColor,
 ) {
-  const text = brand.text.trim();
+  const baseText = brand.text.trim();
+  const datePart = brand.showDateStamp
+    ? new Date().toISOString().slice(0, 10)
+    : "";
+  const text =
+    baseText && datePart
+      ? `${baseText} · ${datePart}`
+      : baseText || datePart;
   if (!text && !logoImage) return;
+
+  const bottomMarginSpace = canvasSize
+    ? canvasSize.height - (bounds.y + bounds.height)
+    : 0;
+  const inBottomMargin =
+    brand.position === "margin-bottom" && bottomMarginSpace >= 24 && canvasSize;
 
   const shortSide = Math.max(60, Math.min(bounds.width, bounds.height));
   const pad = Math.max(10, Math.round(shortSide * 0.035));
@@ -191,7 +237,15 @@ export function drawBrandWatermark(
   const logoFactor =
     brand.scale === "small" ? 0.075 : brand.scale === "large" ? 0.165 : 0.115;
 
-  const fontSize = Math.max(11, Math.round(shortSide * textFactor));
+  const fontSize = inBottomMargin
+    ? Math.max(
+        11,
+        Math.min(
+          Math.round(bottomMarginSpace * 0.34),
+          Math.round(shortSide * textFactor),
+        ),
+      )
+    : Math.max(11, Math.round(shortSide * textFactor));
   ctx.save();
   ctx.globalAlpha = Math.max(0.15, Math.min(1, brand.opacity / 100));
   ctx.font = `600 ${fontSize}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
@@ -200,10 +254,18 @@ export function drawBrandWatermark(
   let logoW = 0;
   let logoH = 0;
   if (logoImage) {
-    const rawW = "naturalWidth" in logoImage ? logoImage.naturalWidth || logoImage.width : logoImage.width;
-    const rawH = "naturalHeight" in logoImage ? logoImage.naturalHeight || logoImage.height : logoImage.height;
+    const rawW =
+      "naturalWidth" in logoImage
+        ? logoImage.naturalWidth || logoImage.width
+        : logoImage.width;
+    const rawH =
+      "naturalHeight" in logoImage
+        ? logoImage.naturalHeight || logoImage.height
+        : logoImage.height;
     if (rawW > 0 && rawH > 0) {
-      const targetMax = Math.max(18, Math.round(shortSide * logoFactor));
+      const targetMax = inBottomMargin
+        ? Math.max(16, Math.min(Math.round(bottomMarginSpace * 0.56), Math.round(shortSide * logoFactor)))
+        : Math.max(18, Math.round(shortSide * logoFactor));
       const s = targetMax / Math.max(rawW, rawH);
       logoW = Math.max(1, Math.round(rawW * s));
       logoH = Math.max(1, Math.round(rawH * s));
@@ -218,25 +280,39 @@ export function drawBrandWatermark(
   let startX = bounds.x + bounds.width - pad - totalW;
   if (brand.position === "bottom-left" || brand.position === "top-left") {
     startX = bounds.x + pad;
-  } else if (brand.position === "bottom-center") {
+  } else if (
+    brand.position === "bottom-center" ||
+    brand.position === "margin-bottom"
+  ) {
     startX = bounds.x + Math.round((bounds.width - totalW) / 2);
   }
 
-  const startY =
-    brand.position === "top-left" || brand.position === "top-right"
+  const startY = inBottomMargin
+    ? bounds.y +
+      bounds.height +
+      Math.round((bottomMarginSpace - totalH) / 2)
+    : brand.position === "top-left" || brand.position === "top-right"
       ? bounds.y + pad
       : bounds.y + bounds.height - pad - totalH;
 
-  if (brand.tone === "light") {
+  const effectiveDarkText = inBottomMargin
+    ? matteTone !== "charcoal"
+    : brand.tone === "dark";
+
+  if (!effectiveDarkText) {
     ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = "rgba(16, 24, 36, 0.55)";
-    ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.25));
-    ctx.shadowOffsetY = 1;
+    if (!inBottomMargin) {
+      ctx.shadowColor = "rgba(16, 24, 36, 0.55)";
+      ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.25));
+      ctx.shadowOffsetY = 1;
+    }
   } else {
     ctx.fillStyle = "#16263a";
-    ctx.shadowColor = "rgba(255, 255, 255, 0.65)";
-    ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.22));
-    ctx.shadowOffsetY = 1;
+    if (!inBottomMargin) {
+      ctx.shadowColor = "rgba(255, 255, 255, 0.65)";
+      ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.22));
+      ctx.shadowOffsetY = 1;
+    }
   }
 
   if (logoImage && logoW > 0 && logoH > 0) {
@@ -251,6 +327,57 @@ export function drawBrandWatermark(
   ctx.restore();
 }
 
+function drawBlurredBackdrop(
+  ctx: CanvasRenderingContext2D,
+  photo: HTMLCanvasElement,
+  canvasWidth: number,
+  canvasHeight: number,
+) {
+  // Multi-step downscale + bilinear upscale produces a smooth, cross-browser soft blur without relying on ctx.filter support.
+  const tinyA = document.createElement("canvas");
+  tinyA.width = 48;
+  tinyA.height = Math.max(24, Math.round((48 * canvasHeight) / canvasWidth));
+  const ctxA = tinyA.getContext("2d");
+  const tinyB = document.createElement("canvas");
+  tinyB.width = 20;
+  tinyB.height = Math.max(12, Math.round((20 * canvasHeight) / canvasWidth));
+  const ctxB = tinyB.getContext("2d");
+
+  const coverScale = Math.max(
+    canvasWidth / photo.width,
+    canvasHeight / photo.height,
+  );
+  const coverW = photo.width * coverScale;
+  const coverH = photo.height * coverScale;
+  const coverX = (canvasWidth - coverW) / 2;
+  const coverY = (canvasHeight - coverH) / 2;
+
+  if (ctxA && ctxB) {
+    ctxA.imageSmoothingEnabled = true;
+    ctxB.imageSmoothingEnabled = true;
+    ctxA.drawImage(
+      photo,
+      (coverX / canvasWidth) * tinyA.width,
+      (coverY / canvasHeight) * tinyA.height,
+      (coverW / canvasWidth) * tinyA.width,
+      (coverH / canvasHeight) * tinyA.height,
+    );
+    ctxB.drawImage(tinyA, 0, 0, tinyB.width, tinyB.height);
+    ctxA.clearRect(0, 0, tinyA.width, tinyA.height);
+    ctxA.drawImage(tinyB, 0, 0, tinyA.width, tinyA.height);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(tinyA, -8, -8, canvasWidth + 16, canvasHeight + 16);
+    ctx.fillStyle = "rgba(18, 24, 32, 0.22)";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "#181a1c";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  }
+}
+
 export function composeExportCanvas(
   photo: HTMLCanvasElement,
   options: {
@@ -261,7 +388,7 @@ export function composeExportCanvas(
   },
 ): HTMLCanvasElement {
   const { frameStyle, matteColor, brand, logoImage } = options;
-  const hasBrand = Boolean(brand && (brand.text.trim() || logoImage));
+  const hasBrand = Boolean(brand && (hasBrandContent(brand) || logoImage));
   if (frameStyle === "none" && !hasBrand) return photo;
 
   const layout = computeFramedDimensions(photo.width, photo.height, frameStyle);
@@ -271,17 +398,39 @@ export function composeExportCanvas(
   const ctx = out.getContext("2d");
   if (!ctx) return photo;
 
-  if (frameStyle !== "none") {
-    ctx.fillStyle = matteColors[matteColor];
+  if (frameStyle === "story-blur-9x16") {
+    drawBlurredBackdrop(ctx, photo, out.width, out.height);
+  } else if (frameStyle !== "none") {
+    const effectiveMatte =
+      frameStyle === "marketplace-1x1" && matteColor === "linen"
+        ? matteColors.linen
+        : matteColors[matteColor];
+    ctx.fillStyle = effectiveMatte;
     ctx.fillRect(0, 0, out.width, out.height);
   }
-  ctx.drawImage(
-    photo,
-    layout.drawX,
-    layout.drawY,
-    layout.drawWidth,
-    layout.drawHeight,
-  );
+
+  if (frameStyle === "story-blur-9x16") {
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
+    ctx.shadowBlur = Math.max(8, Math.round(Math.min(out.width, out.height) * 0.02));
+    ctx.shadowOffsetY = Math.max(2, Math.round(out.height * 0.005));
+    ctx.drawImage(
+      photo,
+      layout.drawX,
+      layout.drawY,
+      layout.drawWidth,
+      layout.drawHeight,
+    );
+    ctx.restore();
+  } else {
+    ctx.drawImage(
+      photo,
+      layout.drawX,
+      layout.drawY,
+      layout.drawWidth,
+      layout.drawHeight,
+    );
+  }
 
   if (brand && hasBrand) {
     drawBrandWatermark(
@@ -294,6 +443,8 @@ export function composeExportCanvas(
       },
       brand,
       logoImage,
+      { width: out.width, height: out.height },
+      frameStyle === "story-blur-9x16" ? "charcoal" : matteColor,
     );
   }
   return out;

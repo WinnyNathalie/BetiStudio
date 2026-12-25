@@ -84,12 +84,12 @@ type Adjustment = keyof Adjustments;
 const fields: Record<"Light" | "Color", Adjustment[]> = {
   Light: [
     "exposure",
-    "brightness",
     "contrast",
     "highlights",
     "shadows",
     "whites",
     "blacks",
+    "brightness",
   ],
   Color: ["temperature", "tint", "vibrance", "saturation", "sharpening"],
 };
@@ -162,6 +162,7 @@ export function Editor({
     [frameStyle, setFrameStyle] = useState<FrameStyle>("none"),
     [matteColor, setMatteColor] = useState<MatteColor>("linen"),
     [estimatedBytes, setEstimatedBytes] = useState<number | null>(null),
+    [exportPreviewUrl, setExportPreviewUrl] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
     [canShareFiles] = useState(() => {
       try {
@@ -582,17 +583,28 @@ export function Editor({
     (size === "custom" && (!Number.isInteger(longEdge) || longEdge < 1));
 
   useEffect(() => {
-    if (!exportOpen || !bitmap || invalid || !output) {
+    if (!exportOpen || !bitmap) {
       setEstimatedBytes(null);
-      return;
-    }
-    if (Math.max(output.width, output.height) > 2500) {
-      setEstimatedBytes(null);
+      setExportPreviewUrl("");
       return;
     }
     let alive = true;
     const timer = setTimeout(() => {
       try {
+        const thumbBase = render(bitmap, edit, 420);
+        const thumbComposed = composeExportCanvas(thumbBase, {
+          frameStyle,
+          matteColor,
+          brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
+          logoImage,
+        });
+        if (alive) {
+          setExportPreviewUrl(thumbComposed.toDataURL("image/webp", 0.85));
+        }
+        if (invalid || !output || Math.max(output.width, output.height) > 2500) {
+          if (alive) setEstimatedBytes(null);
+          return;
+        }
         const rendered = render(bitmap, edit, limit, false, size === "custom");
         const composed = composeExportCanvas(rendered, {
           frameStyle,
@@ -610,7 +622,7 @@ export function Editor({
       } catch {
         if (alive) setEstimatedBytes(null);
       }
-    }, 140);
+    }, 120);
     return () => {
       alive = false;
       clearTimeout(timer);
@@ -1594,11 +1606,16 @@ export function Editor({
                   {fields[tool].map((key) => {
                     const modified = edit.adjustments[key] !== 0;
                     return (
-                      <div
-                        className="adjust"
-                        key={key}
-                        data-modified={modified || undefined}
-                      >
+                      <div key={key}>
+                        {tool === "Light" && key === "whites" && (
+                          <div className="fine-tone-divider">
+                            <span>Fine tone</span>
+                          </div>
+                        )}
+                        <div
+                          className="adjust"
+                          data-modified={modified || undefined}
+                        >
                         <div className="adjust-head">
                           <label
                             htmlFor={key}
@@ -1672,6 +1689,7 @@ export function Editor({
                             setValue(key, Number(e.target.value))
                           }
                         />
+                        </div>
                       </div>
                     );
                   })}
@@ -1752,6 +1770,14 @@ export function Editor({
         >
           <div className="export-dialog-inner">
             <h2 id="export-title">Export photo</h2>
+            {exportPreviewUrl && (
+              <div className="export-preview-box">
+                <img
+                  src={exportPreviewUrl}
+                  alt="Export layout and frame preview"
+                />
+              </div>
+            )}
             <details className="backup-option">
               <summary>Project backup</summary>
               <p>
@@ -1821,20 +1847,34 @@ export function Editor({
               </label>
             )}
             <label>
-              Social frame &amp; border
+              Layout &amp; social template
               <select
+                aria-label="Social frame & border"
                 value={frameStyle}
-                onChange={(e) => setFrameStyle(e.target.value as FrameStyle)}
+                onChange={(e) => {
+                  const nextStyle = e.target.value as FrameStyle;
+                  setFrameStyle(nextStyle);
+                  if (nextStyle === "marketplace-1x1") setMatteColor("white");
+                }}
               >
                 <option value="none">None (exact photo)</option>
+                <option value="polaroid-4x5">
+                  Polaroid 4:5 caption card
+                </option>
+                <option value="marketplace-1x1">
+                  Marketplace 1:1 catalog square
+                </option>
+                <option value="social-4x5">Instagram 4:5 portrait matte</option>
+                <option value="social-1x1">Square 1:1 gallery matte</option>
+                <option value="story-blur-9x16">
+                  Story 9:16 blurred photo backdrop
+                </option>
+                <option value="social-9x16">Story 9:16 solid matte</option>
                 <option value="border-4">Thin border (4%)</option>
                 <option value="border-8">Gallery matte (8%)</option>
-                <option value="social-4x5">Instagram 4:5 portrait matte</option>
-                <option value="social-1x1">Square 1:1 matte</option>
-                <option value="social-9x16">Story 9:16 vertical matte</option>
               </select>
             </label>
-            {frameStyle !== "none" && (
+            {frameStyle !== "none" && frameStyle !== "story-blur-9x16" && (
               <div className="export-matte-tones">
                 <span>Matte color</span>
                 <div className="color-tabs" role="group" aria-label="Matte color">

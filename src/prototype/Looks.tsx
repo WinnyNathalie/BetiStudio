@@ -49,6 +49,8 @@ export function useSample() {
   return image;
 }
 const sampleEdit = initialEdit();
+export const AI_RECIPE_PROMPT =
+  "Give photo edit recommendations for this image as one BetiStudio JSON object with no extra commentary. Use schemaVersion 1, a short name, and an adjustments object containing only fields that help: exposure (-3 to 3), sharpening (0 to 100), and brightness, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, vibrance, clarity, texture, dehaze, vignette (-100 to 100), or grain (0 to 100).";
 export function Preview({
   image,
   values,
@@ -287,6 +289,28 @@ export function Looks({
           </div>
           {recipe ? (
             <>
+              <div className="recipe-helper">
+                <p>
+                  Paste adjustment lines (such as <code>Exposure: +0.25</code>)
+                  or ask an AI assistant with your photo and paste its reply:
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(AI_RECIPE_PROMPT);
+                      setMessage(
+                        "AI prompt copied. Send it with your photo to ChatGPT or Gemini, then paste the reply below.",
+                      );
+                    } catch {
+                      setRaw(AI_RECIPE_PROMPT);
+                      setMessage("Copy the prompt text above.");
+                    }
+                  }}
+                >
+                  Copy AI prompt
+                </button>
+              </div>
               <label>
                 Paste adjustments or JSON
                 <textarea
@@ -333,11 +357,12 @@ export function Looks({
                   "All",
                   "Favorites",
                   "Custom",
+                  "Catalog",
                   "Everyday",
+                  "Food",
                   "Portrait",
                   "Travel",
                   "Nature",
-                  "Food",
                   "Film",
                 ].map((c) => (
                   <option key={c}>{c}</option>
@@ -369,6 +394,9 @@ export function Looks({
         </section>
         <section>
           <Preview image={image} edit={edit} values={values} large />
+          {selected?.hint && !recipe && (
+            <p className="preset-hint">{selected.hint}</p>
+          )}
           {!onApply && <p>Sample photo · Open a project to apply a look.</p>}
           {selected && !recipe && (
             <>

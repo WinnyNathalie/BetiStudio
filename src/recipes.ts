@@ -6,7 +6,12 @@ export type Recipe = {
   name: string;
   adjustments: Partial<Adjustments>;
 };
-export type Look = Recipe & { id: string; category: string; favorite: boolean };
+export type Look = Recipe & {
+  id: string;
+  category: string;
+  favorite: boolean;
+  hint?: string;
+};
 export const keys = Object.keys(neutral) as (keyof Adjustments)[];
 export function parseRecipe(input: string): Recipe {
   if (input.length > 32768) throw Error("Recipe exceeds 32 KB.");
@@ -98,6 +103,7 @@ function look(
   name: string,
   category: string,
   adjustments: Partial<Adjustments>,
+  hint?: string,
 ): Look {
   return {
     id: "built-" + name,
@@ -106,45 +112,183 @@ function look(
     category,
     adjustments,
     favorite: false,
+    ...(hint ? { hint } : {}),
   };
 }
 export const builtins = [
-  look("Natural Daylight", "Everyday", {
-    exposure: 0.2,
-    highlights: -15,
-    vibrance: 10,
-  }),
-  look("Soft Portrait", "Portrait", {
-    exposure: 0.15,
-    contrast: -6,
-    temperature: 5,
-    saturation: -6,
-  }),
-  look("Warm Memory", "Everyday", {
-    temperature: 24,
-    contrast: -8,
-    shadows: 4,
-  }),
-  look("Clean Editorial", "Everyday", {
-    brightness: 3,
-    contrast: 10,
-    saturation: -10,
-    sharpening: 15,
-  }),
-  look("Coastal Blue", "Travel", {
-    temperature: -24,
-    vibrance: 16,
-    highlights: -10,
-  }),
-  look("Golden Hour", "Travel", { temperature: 32, tint: 6, exposure: 0.15 }),
-  look("Everyday Film", "Film", { blacks: 8, saturation: -14, contrast: 6 }),
-  look("Soft Matte", "Film", { contrast: -14, highlights: -18, blacks: 7 }),
-  look("Homemade", "Food", { temperature: 12, exposure: 0.25, vibrance: 10 }),
-  look("Moody Food", "Food", { exposure: -0.35, contrast: 8, temperature: 14 }),
-  look("Fresh & Bright", "Nature", {
-    exposure: 0.3,
-    vibrance: 20,
-    sharpening: 18,
-  }),
-  look("Classic B&W", "Film", { saturation: -100, contrast: 12 }),
+  look(
+    "Natural Daylight",
+    "Everyday",
+    {
+      exposure: 0.2,
+      highlights: -15,
+      vibrance: 10,
+    },
+    "Balanced brightness and gentle highlight recovery for outdoor light.",
+  ),
+  look(
+    "Indoor Warm Fix",
+    "Everyday",
+    {
+      temperature: -26,
+      tint: 4,
+      exposure: 0.2,
+      shadows: 12,
+      whites: 10,
+    },
+    "Cools yellow cafe, kitchen, or evening room bulbs.",
+  ),
+  look(
+    "Cloudy Day Lift",
+    "Everyday",
+    {
+      exposure: 0.35,
+      contrast: 10,
+      shadows: 18,
+      vibrance: 14,
+      dehaze: 8,
+    },
+    "Opens flat, shaded, or overcast daytime photos.",
+  ),
+  look(
+    "Clean White Catalog",
+    "Catalog",
+    {
+      exposure: 0.25,
+      whites: 22,
+      highlights: -12,
+      contrast: 8,
+      saturation: -4,
+      clarity: 8,
+      sharpening: 16,
+    },
+    "Crisp neutral whites for online shop listings and menu cards.",
+  ),
+  look(
+    "Crisp Product Detail",
+    "Catalog",
+    {
+      contrast: 12,
+      texture: 18,
+      clarity: 14,
+      shadows: 14,
+      sharpening: 20,
+    },
+    "Highlights packaging, craft, pastry, and fabric texture.",
+  ),
+  look(
+    "Warm Bakery & Coffee",
+    "Food",
+    {
+      temperature: 16,
+      exposure: 0.15,
+      contrast: 8,
+      shadows: 10,
+      texture: 14,
+      vibrance: 12,
+      vignette: -12,
+    },
+    "Golden crust detail and cozy tabletop warmth.",
+  ),
+  look(
+    "Fresh Greens & Fruit",
+    "Food",
+    {
+      exposure: 0.2,
+      vibrance: 18,
+      clarity: 8,
+      greenSaturation: 12,
+      yellowLuminance: 6,
+      sharpening: 14,
+    },
+    "Lively produce and drink color without harsh oversaturation.",
+  ),
+  look(
+    "Homemade",
+    "Food",
+    { temperature: 12, exposure: 0.25, vibrance: 10 },
+    "Soft kitchen warmth for everyday home-cooked dishes.",
+  ),
+  look(
+    "Moody Food",
+    "Food",
+    { exposure: -0.35, contrast: 8, temperature: 14 },
+    "Deeper shadows and warm highlights for dark-table styling.",
+  ),
+  look(
+    "Soft Portrait",
+    "Portrait",
+    {
+      exposure: 0.15,
+      contrast: -6,
+      temperature: 5,
+      saturation: -6,
+    },
+    "Flattering low-contrast skin tones.",
+  ),
+  look(
+    "Warm Memory",
+    "Everyday",
+    {
+      temperature: 24,
+      contrast: -8,
+      shadows: 4,
+    },
+    "Nostalgic warm tint with softened contrast.",
+  ),
+  look(
+    "Clean Editorial",
+    "Everyday",
+    {
+      brightness: 3,
+      contrast: 10,
+      saturation: -10,
+      sharpening: 15,
+    },
+    "Refined magazine contrast with restrained color.",
+  ),
+  look(
+    "Coastal Blue",
+    "Travel",
+    {
+      temperature: -24,
+      vibrance: 16,
+      highlights: -10,
+    },
+    "Crisp sky and sea tones for sunny travel scenes.",
+  ),
+  look(
+    "Golden Hour",
+    "Travel",
+    { temperature: 32, tint: 6, exposure: 0.15 },
+    "Late-afternoon sun glow.",
+  ),
+  look(
+    "Everyday Film",
+    "Film",
+    { blacks: 8, saturation: -14, contrast: 6 },
+    "Subtle lifted blacks and muted analog color.",
+  ),
+  look(
+    "Soft Matte",
+    "Film",
+    { contrast: -14, highlights: -18, blacks: 7 },
+    "Gentle paper-like fade in highlights and shadows.",
+  ),
+  look(
+    "Fresh & Bright",
+    "Nature",
+    {
+      exposure: 0.3,
+      vibrance: 20,
+      sharpening: 18,
+    },
+    "Punchy outdoor foliage and daylight clarity.",
+  ),
+  look(
+    "Classic B&W",
+    "Film",
+    { saturation: -100, contrast: 12 },
+    "Clean monochrome with balanced tonal separation.",
+  ),
 ];

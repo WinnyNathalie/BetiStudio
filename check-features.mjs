@@ -178,15 +178,43 @@ try {
         })
         .toBeLessThanOrEqual(3);
 
-      // 8. Export with Social 4:5 portrait matte + Brand Kit watermark
+      // 8. Presets Catalog category + Copy AI prompt + Export live preview & Polaroid/Blur frames
+      await button("Presets").click();
+      const looksDialog = page.getByRole("dialog", {
+        name: "Presets and Edit Recipe",
+      });
+      await looksDialog.getByLabel("Preset category").selectOption("Catalog");
+      await looksDialog
+        .getByRole("button", { name: "Clean White Catalog" })
+        .click();
+      await expect(looksDialog.locator(".preset-hint")).toContainText(
+        "online shop",
+      );
+      await looksDialog.getByRole("button", { name: "Edit Recipe" }).click();
+      await expect(
+        looksDialog.getByRole("button", { name: "Copy AI prompt" }),
+      ).toBeVisible();
+      await looksDialog.getByRole("button", { name: "Close looks" }).click();
+
       await button("Export photo").click();
       const exportDialog = page.getByRole("dialog", { name: "Export photo" });
       await expect(
         exportDialog.getByLabel("Include Brand Kit watermark (Beti Made)"),
       ).toBeChecked();
+      await expect
+        .poll(() =>
+          exportDialog
+            .locator(".export-preview-box img")
+            .evaluate((img) => img.naturalWidth),
+        )
+        .toBeGreaterThan(50);
       await exportDialog
         .getByLabel("Social frame & border")
-        .selectOption("social-4x5");
+        .selectOption("story-blur-9x16");
+      await expect(exportDialog.getByRole("status")).toContainText("180 × 320 px");
+      await exportDialog
+        .getByLabel("Social frame & border")
+        .selectOption("polaroid-4x5");
       await exportDialog.getByRole("button", { name: "White" }).click();
       await expect(exportDialog.getByRole("status")).toContainText("256 × 320 px");
       const expDownload = page.waitForEvent("download");
@@ -205,6 +233,7 @@ try {
         "Saved locally",
       );
       await button("Back to Home").click();
+      await expect(button("Restore .beti")).toBeVisible();
       await button("Duplicate WarmTable").click();
       await expect(
         page.locator(".open-project").filter({ hasText: "WarmTable copy" }),

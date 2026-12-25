@@ -38,6 +38,22 @@ describe("computeFramedDimensions", () => {
     expect(res.canvasHeight).toBe(1350);
     expect(res.drawHeight).toBeLessThanOrEqual(1350);
   });
+
+  it("leaves wider bottom caption margin in polaroid-4x5 layout", () => {
+    const res = computeFramedDimensions(1000, 1000, "polaroid-4x5");
+    expect(res.canvasWidth).toBe(800);
+    expect(res.canvasHeight).toBe(1000);
+    const topSpace = res.drawY;
+    const bottomSpace = res.canvasHeight - (res.drawY + res.drawHeight);
+    expect(bottomSpace).toBeGreaterThan(topSpace + 40);
+  });
+
+  it("creates a 1:1 square canvas for marketplace-1x1", () => {
+    const res = computeFramedDimensions(1200, 900, "marketplace-1x1");
+    expect(res.canvasWidth).toBe(1200);
+    expect(res.canvasHeight).toBe(1200);
+    expect(res.drawWidth).toBeLessThan(1200);
+  });
 });
 
 describe("preset library bundle", () => {

@@ -94,7 +94,8 @@ export function BrandKitDialog({
     if (!target || !sampleImage) return;
     const base = render(sampleImage, initialEdit(), 520);
     const composed = composeExportCanvas(base, {
-      frameStyle: "none",
+      frameStyle:
+        config.position === "margin-bottom" ? "polaroid-4x5" : "none",
       matteColor: "linen",
       brand: config,
       logoImage,
@@ -193,7 +194,7 @@ export function BrandKitDialog({
             />
           </div>
           <label>
-            Corner position
+            Placement &amp; stamp style
             <select
               value={config.position}
               onChange={(e) => {
@@ -204,11 +205,14 @@ export function BrandKitDialog({
                 });
               }}
             >
-              <option value="bottom-right">Bottom right</option>
-              <option value="bottom-left">Bottom left</option>
-              <option value="bottom-center">Bottom center</option>
-              <option value="top-right">Top right</option>
-              <option value="top-left">Top left</option>
+              <option value="bottom-right">Corner: Bottom right</option>
+              <option value="bottom-left">Corner: Bottom left</option>
+              <option value="bottom-center">Photo: Bottom center</option>
+              <option value="margin-bottom">
+                Frame margin: Bottom caption (Polaroid / Matte)
+              </option>
+              <option value="top-right">Corner: Top right</option>
+              <option value="top-left">Corner: Top left</option>
             </select>
           </label>
           <div className="brand-inline-controls">
@@ -261,6 +265,17 @@ export function BrandKitDialog({
                 setConfig({ ...config, opacity: Number(e.target.value) });
               }}
             />
+          </label>
+          <label className="brand-check">
+            <input
+              type="checkbox"
+              checked={Boolean(config.showDateStamp)}
+              onChange={(e) => {
+                setMessage("");
+                setConfig({ ...config, showDateStamp: e.target.checked });
+              }}
+            />
+            <span>Append date stamp (YYYY-MM-DD)</span>
           </label>
           <label className="brand-check">
             <input

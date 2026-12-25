@@ -324,7 +324,7 @@ function HomeView({
                 <Plus size={17} aria-hidden="true" /> Edit photo
               </button>
               <button className="button" onClick={() => setBatch(true)}>
-                <Images size={17} />
+                <Images size={17} aria-hidden="true" />
                 Batch edit
               </button>
               <input
@@ -339,12 +339,6 @@ function HomeView({
                   if (file) restore(file);
                 }}
               />
-              <button
-                className="button restore-project"
-                onClick={() => picker.current?.click()}
-              >
-                <ArchiveRestore size={17} /> Restore project
-              </button>
             </div>
           </div>
           <section className="home-section">
@@ -357,11 +351,19 @@ function HomeView({
                     : "Recent projects"}{" "}
                 <span>{filtered.length}</span>
               </h2>
-              {!all && items.length > 0 && (
-                <button className="text-action" onClick={() => setAll(true)}>
-                  View all <ArrowRight size={14} />
+              <div className="section-heading-actions">
+                <button
+                  className="text-action"
+                  onClick={() => picker.current?.click()}
+                >
+                  <ArchiveRestore size={14} aria-hidden="true" /> Restore .beti
                 </button>
-              )}
+                {!all && items.length > 0 && (
+                  <button className="text-action" onClick={() => setAll(true)}>
+                    View all <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
             {query && !filtered.length && (
               <div className="empty-search">
