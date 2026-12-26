@@ -67,7 +67,7 @@ import { thumbnail, type Session } from "../projects";
 import { useViewport } from "./useViewport";
 import { Histogram } from "./Histogram";
 import { histogram } from "../histogram";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Brush,
   ChevronDown,
@@ -325,7 +325,10 @@ export function Editor({
       loaded?.close();
     };
   }, [session]);
-  const effectiveEdit = applyDisabledGroups(edit, disabledGroups);
+  const effectiveEdit = useMemo(
+    () => applyDisabledGroups(edit, disabledGroups),
+    [edit, disabledGroups],
+  );
 
   useEffect(() => {
     if (!bitmap || !canvas.current) return;
@@ -656,7 +659,7 @@ export function Editor({
   const { exportPreviewUrl, estimatedBytes } = useExportPreview({
     exportOpen,
     bitmap,
-    edit,
+    edit: effectiveEdit,
     frameStyle,
     matteColor,
     applyBrand,
@@ -786,7 +789,7 @@ export function Editor({
     setExportProgress("Rendering photo…");
     await new Promise((r) => setTimeout(r, 16));
     if (exportToken.current !== token) return null;
-    const rendered = render(bitmap, edit, limit, false, size === "custom");
+    const rendered = render(bitmap, effectiveEdit, limit, false, size === "custom");
     if (exportToken.current !== token) return null;
     setExportProgress("Composing frame & watermark…");
     const out = composeExportCanvas(rendered, {
