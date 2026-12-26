@@ -39,7 +39,7 @@ try {
       await button("Edit photo").waitFor();
       await open();
       await button("Presets").click();
-      await button("My warm look").click();
+      await dialog.getByLabel("My warm look", { exact: true }).click();
       const download = page.waitForEvent("download");
       await button("Export preset").click();
       const path = await (await download).path();

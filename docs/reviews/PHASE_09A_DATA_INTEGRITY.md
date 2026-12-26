@@ -1,0 +1,3 @@
+# Phase 09A implementation checkpoints
+
+At 0966cd5 none of the six review requirements was complete. REV-01 had a basic edit validator and CRC but no advanced codec. REV-02 preserved projects and folders only. REV-03 lacked required original preflight. REV-04 checked editor revisions but metadata mutations bypassed them. REV-11 had only v1 workspace coverage. REV-12 had record-level progress and abort checks around synchronous ZIP operations. See PHASE_09A_EXTERNAL_REVIEW.md for the authoritative acceptance criteria.
