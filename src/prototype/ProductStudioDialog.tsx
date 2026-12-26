@@ -10,15 +10,19 @@ import {
   X,
 } from "lucide-react";
 import {
-  applyBackgroundCleanup,
   defaultBackgroundCleanup,
   type BackgroundCleanupConfig,
 } from "../backgroundCleanup";
-import { loadBrandKit, exportLogo } from "../brand";
+import { TemplateControls, LayerControls } from "./TemplateControls";
+import { exportLogo } from "../brand";
 import { loadBrandKits } from "../brandKits";
 import { render, type Edit } from "../engine";
 import {
   loadProductTemplates,
+  cleanPhoto,
+  isDetail,
+  useWatermark,
+  productFonts,
   renderProductTemplate,
   saveProductTemplates,
   type ProductTemplate,
@@ -44,17 +48,24 @@ export function ProductStudioDialog({
   );
   const [activeId, setActiveId] = useState(() => templates[0]?.id ?? "");
   const [showGuides, setShowGuides] = useState(true);
-  const [cleanup, setCleanup] = useState<BackgroundCleanupConfig>({
-    ...defaultBackgroundCleanup,
-  });
+  const [before, setBefore] = useState(false);
+  const [selected, select] = useState("");
+  const drag = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const [notice, setNotice] = useState("");
-  const brandKit = loadBrandKit();
-  const brandKits = loadBrandKits();
-  const palette = brandKits[0]?.palette ?? [];
-  const logoImage = useLogoImage(brandKit.logoDataUrl);
+  const [brandKits] = useState(loadBrandKits);
+  const active = templates.find((t) => t.id === activeId) ?? templates[0];
 
-  const active =
-    templates.find((t) => t.id === activeId) ?? templates[0];
+  const brandKit =
+    brandKits.find((k) => k.id === active.kitId) ??
+    brandKits.find((k) => k.isDefault) ??
+    brandKits[0];
+  const palette = brandKit.palette;
+  const logoImage = useLogoImage(brandKit.logoDataUrl);
 
   useEffect(() => {
     const el = dialog.current;
@@ -64,19 +75,28 @@ export function ProductStudioDialog({
     };
   }, []);
 
-  function updateActive(patch: Partial<ProductTemplate>) {
-    if (!active) return;
-    const next = templates.map((t) =>
-      t.id === active.id ? { ...t, ...patch } : t,
-    );
-    setTemplates(next);
+  const cleanup = active.cleanup ?? defaultBackgroundCleanup;
+  const setCleanup = (cleanup: BackgroundCleanupConfig) =>
+    updateActive({ cleanup });
+  const layer = active.textLayers.find((l) => l.id === selected);
+  function persist(next: ProductTemplate[], id = active.id) {
     try {
       saveProductTemplates(next);
-    } catch {
-      // Ignore quota error during rapid edits.
+      setTemplates(next);
+      setActiveId(id);
+      setNotice("Template saved locally.");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Template save failed.");
     }
   }
-
+  function add(t: ProductTemplate) {
+    const copy = { ...t, id: crypto.randomUUID(), cleanDetail: isDetail(t) };
+    select("");
+    persist([...templates, copy], copy.id);
+  }
+  function updateActive(patch: Partial<ProductTemplate>) {
+    persist(templates.map((t) => (t === active ? { ...t, ...patch } : t)));
+  }
   function updateTextLayer(id: string, patch: Partial<TextLayer>) {
     if (!active) return;
     updateActive({
@@ -105,25 +125,24 @@ export function ProductStudioDialog({
     updateActive({ textLayers: [...active.textLayers, next] });
   }
 
-  function buildCleanedPhoto(maxSide: number): HTMLCanvasElement {
+  function buildCleanedPhoto(
+    maxSide: number,
+    preview = false,
+  ): HTMLCanvasElement {
     const base = render(bitmap, edit, maxSide);
-    if (cleanup.enabled) {
-      const ctx = base.getContext("2d", { willReadFrequently: true });
-      if (ctx) {
-        const img = ctx.getImageData(0, 0, base.width, base.height);
-        applyBackgroundCleanup(img.data, base.width, cleanup);
-        ctx.putImageData(img, 0, 0);
-      }
-    }
+    if (!(before && preview)) cleanPhoto(base, cleanup);
     return base;
   }
 
   useEffect(() => {
     const target = canvasRef.current;
     if (!target || !active) return;
-    const timer = setTimeout(() => {
+    let alive = true;
+    const timer = setTimeout(async () => {
       try {
-        const photo = buildCleanedPhoto(520);
+        await productFonts();
+        if (!alive) return;
+        const photo = buildCleanedPhoto(520, true);
         const scale = Math.min(1, 520 / Math.max(active.width, active.height));
         const composed = renderProductTemplate(photo, active, {
           scale,
@@ -137,15 +156,22 @@ export function ProductStudioDialog({
         photo.width = 0;
         photo.height = 0;
       } catch {
-        // Ignore preview error.
+        if (alive) setNotice("Preview unavailable.");
       }
     }, 60);
-    return () => clearTimeout(timer);
-  }, [bitmap, edit, active, showGuides, cleanup, logoImage]);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [bitmap, edit, active, showGuides, cleanup, logoImage, brandKit, before]);
 
   async function exportTemplateImage() {
     if (!active) return;
-    const logo = await exportLogo(active.includeBrandWatermark ? brandKit : null, logoImage);
+    await productFonts();
+    const logo = await exportLogo(
+      useWatermark(active) ? brandKit : null,
+      logoImage,
+    );
     const photo = buildCleanedPhoto(Math.max(active.width, active.height));
     const composed = renderProductTemplate(photo, active, {
       scale: 1,
@@ -160,7 +186,7 @@ export function ProductStudioDialog({
     photo.height = 0;
     composed.width = 0;
     composed.height = 0;
-    if (!blob) return;
+    if (!blob) throw Error("Could not encode template.");
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -193,7 +219,12 @@ export function ProductStudioDialog({
             Template
             <select
               value={active?.id ?? ""}
-              onChange={(e) => setActiveId(e.target.value)}
+              aria-label="Product template"
+              onChange={(e) => {
+                select("");
+                setBefore(false);
+                setActiveId(e.target.value);
+              }}
             >
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -208,15 +239,10 @@ export function ProductStudioDialog({
               className="org-chip"
               onClick={() => {
                 if (!active) return;
-                const copy: ProductTemplate = {
-                  ...JSON.parse(JSON.stringify(active)),
-                  id: "tpl-" + Date.now(),
-                  name: active.name + " Copy",
-                };
-                const next = [...templates, copy];
-                setTemplates(next);
-                setActiveId(copy.id);
-                saveProductTemplates(next);
+                add({
+                  ...structuredClone(active),
+                  name: active.name.slice(0, 240) + " Copy",
+                });
               }}
             >
               <Copy size={13} aria-hidden="true" /> Duplicate
@@ -233,6 +259,32 @@ export function ProductStudioDialog({
 
           {active && (
             <>
+              <label>
+                Product Brand Kit
+                <select
+                  value={brandKit.id}
+                  onChange={(e) => updateActive({ kitId: e.target.value })}
+                >
+                  {brandKits.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <TemplateControls
+                t={active}
+                update={updateActive}
+                palette={palette}
+                notice={setNotice}
+                save={() => persist(templates)}
+                add={add}
+                remove={() => {
+                  const rest = templates.filter((t) => t !== active);
+                  select("");
+                  persist(rest, rest[0].id);
+                }}
+              />
               <label>
                 Background color
                 <div className="org-toolbar">
@@ -270,8 +322,8 @@ export function ProductStudioDialog({
                 Product scale: {active.productScalePct}%
                 <input
                   type="range"
-                  min={40}
-                  max={120}
+                  min={20}
+                  max={100}
                   value={active.productScalePct}
                   onChange={(e) =>
                     updateActive({ productScalePct: Number(e.target.value) })
@@ -304,7 +356,9 @@ export function ProductStudioDialog({
               </label>
 
               <details className="backup-option">
-                <summary>Background cleanup (threshold + center protect)</summary>
+                <summary>
+                  Background cleanup (threshold + center protect)
+                </summary>
                 <label className="export-brand-toggle">
                   <input
                     type="checkbox"
@@ -315,6 +369,63 @@ export function ProductStudioDialog({
                   />
                   <span>Clean near-white studio background</span>
                 </label>
+                <div className="org-toolbar">
+                  <button
+                    className="org-chip"
+                    onClick={() => setBefore(!before)}
+                  >
+                    {before ? "Show after cleanup" : "Show before cleanup"}
+                  </button>
+                  <button
+                    className="org-chip"
+                    onClick={() => {
+                      setBefore(false);
+                      setCleanup(defaultBackgroundCleanup);
+                    }}
+                  >
+                    Reset cleanup
+                  </button>
+                </div>
+                <p>
+                  Check edges and highlights. Similar whites outside the
+                  protected center may change.
+                </p>
+                {cleanup.enabled && (
+                  <>
+                    <label>
+                      Sample background
+                      <input
+                        type="color"
+                        value={cleanup.sampleHex}
+                        onChange={(e) =>
+                          setCleanup({ ...cleanup, sampleHex: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Replacement
+                      <input
+                        type="color"
+                        value={cleanup.targetHex}
+                        onChange={(e) =>
+                          setCleanup({ ...cleanup, targetHex: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Edge softness
+                      <input
+                        type="range"
+                        min={0}
+                        max={40}
+                        value={cleanup.feather}
+                        onChange={(e) =>
+                          setCleanup({ ...cleanup, feather: +e.target.value })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
                 {cleanup.enabled && (
                   <>
                     <label>
@@ -351,86 +462,111 @@ export function ProductStudioDialog({
                 )}
               </details>
 
-              <div className="org-toolbar" style={{ marginTop: 10 }}>
-                <strong style={{ fontSize: 12 }}>
-                  <Type size={13} aria-hidden="true" /> Text overlays
-                </strong>
-                <button
-                  type="button"
-                  className="org-chip"
-                  onClick={addTextLayer}
-                >
-                  <Plus size={13} aria-hidden="true" /> Add text
-                </button>
-              </div>
-              {active.textLayers.map((layer) => (
-                <div className="version-row" key={layer.id} style={{ flexDirection: "column", alignItems: "stretch" }}>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <input
-                      type="text"
-                      value={layer.text}
-                      aria-label="Overlay text"
-                      onChange={(e) =>
-                        updateTextLayer(layer.id, { text: e.target.value })
-                      }
-                      style={{ flex: 1 }}
-                    />
-                    <input
-                      type="color"
-                      aria-label="Text color"
-                      value={layer.color}
-                      onChange={(e) =>
-                        updateTextLayer(layer.id, { color: e.target.value })
-                      }
-                    />
+              {!isDetail(active) && (
+                <>
+                  <div className="org-toolbar" style={{ marginTop: 10 }}>
+                    <strong style={{ fontSize: 12 }}>
+                      <Type size={13} aria-hidden="true" /> Text overlays
+                    </strong>
                     <button
                       type="button"
-                      className="icon-btn"
-                      aria-label="Delete text layer"
-                      onClick={() =>
-                        updateActive({
-                          textLayers: active.textLayers.filter(
-                            (l) => l.id !== layer.id,
-                          ),
-                        })
-                      }
+                      className="org-chip"
+                      onClick={addTextLayer}
                     >
-                      <Trash2 size={14} aria-hidden="true" />
+                      <Plus size={13} aria-hidden="true" /> Add text
                     </button>
                   </div>
-                  <div style={{ display: "flex", gap: 8, fontSize: 11 }}>
-                    <label style={{ flex: 1 }}>
-                      Y: {layer.yPct}%
-                      <input
-                        type="range"
-                        min={5}
-                        max={95}
-                        value={layer.yPct}
-                        onChange={(e) =>
-                          updateTextLayer(layer.id, {
-                            yPct: Number(e.target.value),
-                          })
-                        }
+                  {active.textLayers.map((layer) => (
+                    <div
+                      className="version-row"
+                      key={layer.id}
+                      style={{ flexDirection: "column", alignItems: "stretch" }}
+                    >
+                      <LayerControls
+                        layer={layer}
+                        selected={selected}
+                        select={select}
+                        t={active}
+                        update={updateActive}
+                        palette={palette}
                       />
-                    </label>
-                    <label style={{ flex: 1 }}>
-                      Size: {layer.fontSizePct}%
-                      <input
-                        type="range"
-                        min={1.5}
-                        max={8}
-                        step={0.1}
-                        value={layer.fontSizePct}
-                        onChange={(e) =>
-                          updateTextLayer(layer.id, {
-                            fontSizePct: Number(e.target.value),
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                </div>
-              ))}
+                      <fieldset
+                        disabled={layer.locked}
+                        style={{ border: 0, padding: 0, minWidth: 0 }}
+                      >
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <textarea
+                            maxLength={10000}
+                            value={layer.text}
+                            aria-label="Overlay text"
+                            onChange={(e) =>
+                              updateTextLayer(layer.id, {
+                                text: e.target.value,
+                              })
+                            }
+                            style={{ flex: 1, minWidth: 0 }}
+                          />
+                          <input
+                            type="color"
+                            aria-label="Text color"
+                            value={layer.color}
+                            onChange={(e) =>
+                              updateTextLayer(layer.id, {
+                                color: e.target.value,
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label="Delete text layer"
+                            onClick={() =>
+                              updateActive({
+                                textLayers: active.textLayers.filter(
+                                  (l) => l.id !== layer.id,
+                                ),
+                              })
+                            }
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div style={{ display: "flex", gap: 8, fontSize: 11 }}>
+                          <label style={{ flex: 1, minWidth: 0 }}>
+                            Y: {layer.yPct}%
+                            <input
+                              type="range"
+                              min={5}
+                              max={95}
+                              value={layer.yPct}
+                              onChange={(e) =>
+                                updateTextLayer(layer.id, {
+                                  yPct: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                          <label style={{ flex: 1, minWidth: 0 }}>
+                            Size: {layer.fontSizePct}%
+                            <input
+                              type="range"
+                              min={1.5}
+                              max={8}
+                              step={0.1}
+                              value={layer.fontSizePct}
+                              onChange={(e) =>
+                                updateTextLayer(layer.id, {
+                                  fontSizePct: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      </fieldset>
+                    </div>
+                  ))}
+                </>
+              )}
             </>
           )}
         </section>
@@ -439,10 +575,47 @@ export function ProductStudioDialog({
           <div className="export-preview-box">
             <canvas
               ref={canvasRef}
+              onPointerDown={(e) => {
+                if (layer?.locked) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  left: layer?.xPct ?? active.offsetXPct,
+                  top: layer?.yPct ?? active.offsetYPct,
+                };
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d || layer?.locked) return;
+                const box = e.currentTarget.getBoundingClientRect();
+                const axis = (n: number) =>
+                  Math.min(
+                    layer ? 100 : 50,
+                    Math.max(layer ? 0 : -50, Math.round(n * 10) / 10),
+                  );
+                const x = axis(d.left + ((e.clientX - d.x) * 100) / box.width),
+                  y = axis(d.top + ((e.clientY - d.y) * 100) / box.height);
+                if (layer) updateTextLayer(layer.id, { xPct: x, yPct: y });
+                else updateActive({ offsetXPct: x, offsetYPct: y });
+              }}
               aria-label="Product template preview"
-              style={{ maxWidth: "100%", height: "auto" }}
+              style={{
+                touchAction: "none",
+                cursor: "move",
+                maxWidth: "100%",
+                height: "auto",
+              }}
             />
           </div>
+          {layer && (
+            <button className="button" onClick={() => select("")}>
+              Drag product
+            </button>
+          )}
           {notice && <p role="status">{notice}</p>}
           <div className="export-actions">
             <button type="button" className="button" onClick={onClose}>
@@ -451,7 +624,13 @@ export function ProductStudioDialog({
             <button
               type="button"
               className="button primary"
-              onClick={() => void exportTemplateImage().catch(e => setNotice(e instanceof Error ? e.message : "Product export failed."))}
+              onClick={() =>
+                void exportTemplateImage().catch((e) =>
+                  setNotice(
+                    e instanceof Error ? e.message : "Product export failed.",
+                  ),
+                )
+              }
             >
               <Download size={15} aria-hidden="true" /> Export template JPG
             </button>

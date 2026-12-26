@@ -2343,6 +2343,7 @@ export function Editor({
           frameStyle={frameStyle}
           matteColor={matteColor}
           brandKit={brandKit}
+          onKit={(kit)=>{setBrandKit(kit);setApplyBrand(hasBrandContent(kit))}}
           applyBrand={applyBrand}
           invalid={invalid}
           output={output}

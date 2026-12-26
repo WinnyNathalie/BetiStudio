@@ -29,6 +29,7 @@ export type BrandKitConfig = {
   scale: BrandScale;
   opacity: number;
   tone: "light" | "dark";
+  fontWeight?:500|600|700;
   showDateStamp?: boolean;
 };
 
@@ -82,6 +83,7 @@ export function loadBrandKit(): BrandKitConfig {
         typeof p.opacity === "number" && Number.isFinite(p.opacity)
           ? Math.max(15, Math.min(100, Math.round(p.opacity)))
           : 78,
+      ...(p.fontWeight&&[500,600,700].includes(p.fontWeight)?{fontWeight:p.fontWeight}:{}),
       tone: p.tone === "dark" ? "dark" : "light",
       showDateStamp: Boolean(p.showDateStamp),
     };
@@ -270,7 +272,7 @@ export function drawBrandWatermark(
     Math.max(11, Math.round(shortSide * textFactor)));
   ctx.save();
   ctx.globalAlpha = Math.max(0.15, Math.min(1, brand.opacity / 100));
-  ctx.font = `600 ${fontSize}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
+  ctx.font = `${brand.fontWeight??600} ${fontSize}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
   ctx.textBaseline = "middle";
 
   let logoW = 0;
@@ -300,7 +302,7 @@ export function drawBrandWatermark(
   // Reduce the type size before using canvas maxWidth on long captions.
   const measured = text ? ctx.measureText(text).width : 0;
   const fitted = Math.min(fontSize, Math.max(9, fontSize * available / Math.max(1, measured)));
-  ctx.font = `600 ${fitted}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
+  ctx.font = `${brand.fontWeight??600} ${fitted}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
   const textW = text ? Math.min(available, ctx.measureText(text).width) : 0;
   const totalW = logoW + gap + textW;
   const totalH = Math.max(logoH, text ? fitted * 1.25 : 0);

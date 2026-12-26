@@ -92,7 +92,7 @@ export function loadBrandKits(): BrandKitProfile[] {
               : `Brand Kit ${idx + 1}`,
           isDefault: Boolean(k.isDefault),
           palette:
-            Array.isArray(k.palette) && k.palette.length > 0
+            Array.isArray(k.palette)
               ? k.palette
               : [...DEFAULT_PALETTE],
         }));
@@ -116,6 +116,11 @@ export function loadBrandKits(): BrandKitProfile[] {
 }
 
 export function saveBrandKits(kits: BrandKitProfile[]): void {
+  const existing=localStorage.getItem(KITS_KEY);
+  if(existing!==null){
+    const stored=JSON.parse(existing);
+    if(!Array.isArray(stored)||stored.some(k=>!k||typeof k!=="object"))throw Error("Invalid saved Brand Kits. Existing data kept.");
+  }
   const normalized = kits.length
     ? kits
     : [
@@ -132,7 +137,9 @@ export function saveBrandKits(kits: BrandKitProfile[]): void {
   }
   const active = normalized.find((k) => k.isDefault) ?? normalized[0];
   // Always keep legacy single-kit storage synchronized for backward compatibility.
+  const previous=localStorage.getItem("beti:brand-kit");
   saveBrandKit({
+    fontWeight:active.fontWeight,
     enabledByDefault: active.enabledByDefault,
     text: active.text,
     logoDataUrl: active.logoDataUrl,
@@ -145,6 +152,8 @@ export function saveBrandKits(kits: BrandKitProfile[]): void {
   try {
     localStorage.setItem(KITS_KEY, JSON.stringify(normalized));
   } catch {
+    if(previous===null)localStorage.removeItem("beti:brand-kit");
+    else localStorage.setItem("beti:brand-kit",previous);
     throw Error("Browser storage full. Try a smaller logo image.");
   }
 }

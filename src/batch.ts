@@ -1,3 +1,10 @@
+import {
+  cleanPhoto,
+  productFonts,
+  renderProductTemplate,
+  useWatermark,
+  type ProductTemplate,
+} from "./productTemplates";
 import { Zip, ZipPassThrough } from "fflate";
 import {
   composeExportCanvas,
@@ -24,6 +31,8 @@ export type Photo = { name: string } & ({ file: File } | { project: Project });
 export type Settings = { recipe: Recipe; merge: boolean; intensity: number };
 export type Result = { name: string; error?: string };
 export type BatchExportOptions = {
+  products?: ProductTemplate[];
+  product?: ProductTemplate;
   frameStyle?: FrameStyle;
   matteColor?: MatteColor;
   brand?: BrandKitConfig | null;
@@ -66,12 +75,21 @@ async function encode(
 ) {
   const bitmap = await decodePhoto(source);
   try {
-    const logoImage = await exportLogo(options?.brand, options?.logoImage);
-    const rendered = render(bitmap, edit, size);
-    const composed =
-      options &&
-      ((options.frameStyle && options.frameStyle !== "none") ||
-        (options.brand && hasBrandContent(options.brand)))
+    const product = options?.product;
+    if (product) await productFonts();
+    const brand = product && !useWatermark(product) ? null : options?.brand;
+    const logoImage = await exportLogo(brand, options?.logoImage);
+    const rendered = render(
+      bitmap,
+      edit,
+      product ? Math.max(product.width, product.height) : size,
+    );
+    if (product) cleanPhoto(rendered, product.cleanup);
+    const composed = product
+      ? renderProductTemplate(rendered, product, { brand, logoImage })
+      : options &&
+          ((options.frameStyle && options.frameStyle !== "none") ||
+            (options.brand && hasBrandContent(options.brand)))
         ? composeExportCanvas(rendered, {
             frameStyle: options.frameStyle ?? "none",
             matteColor: options.matteColor ?? "linen",
@@ -124,7 +142,8 @@ export async function processBatch(
   for (const [index, photo] of photos.entries()) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (signal.aborted) break;
-    let encoded: { bytes: Uint8Array; width: number; height: number } | undefined;
+    let encoded:
+      { bytes: Uint8Array; width: number; height: number } | undefined;
     try {
       const input = await readPhoto(photo);
       const edit = applyBatch(input.edit, settings);
@@ -138,7 +157,15 @@ export async function processBatch(
         await save(copy, copy.project).catch((e) => {
           throw Error(storageError(e));
         });
-      } else encoded = await encode(input.source, edit, size, options);
+      } else
+        encoded = await encode(
+          input.source,
+          edit,
+          size,
+          options?.products
+            ? { ...options, product: options.products[index] }
+            : options,
+        );
     } catch (e) {
       report({
         name: photo.name,

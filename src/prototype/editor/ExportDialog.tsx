@@ -1,3 +1,4 @@
+import { loadBrandKits } from "../../brandKits";
 import { useEffect, useRef, useState } from "react";
 import { outputSize } from "../../engine";
 import { Share2 } from "lucide-react";
@@ -20,6 +21,7 @@ export function ExportDialog({
   frameStyle,
   matteColor,
   brandKit,
+  onKit,
   applyBrand,
   invalid,
   output,
@@ -55,6 +57,7 @@ export function ExportDialog({
   frameStyle: FrameStyle;
   matteColor: MatteColor;
   brandKit: BrandKitConfig;
+  onKit: (kit: BrandKitConfig) => void;
   applyBrand: boolean;
   invalid: boolean;
   output: { width: number; height: number } | null;
@@ -108,6 +111,7 @@ export function ExportDialog({
     "story-1080x1920",
   ]);
 
+  const [kits] = useState(loadBrandKits);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -242,6 +246,24 @@ export function ExportDialog({
               ))}
             </div>
           </div>
+        )}
+        {kits.length > 1 && (
+          <label>
+            Export Brand Kit
+            <select
+              defaultValue={kits.find((k) => k.isDefault)?.id}
+              onChange={(e) => {
+                const kit = kits.find((k) => k.id === e.target.value);
+                if (kit) onKit(kit);
+              }}
+            >
+              {kits.map((k) => (
+                <option value={k.id} key={k.id}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         {hasBrandContent(brandKit) && (
           <label className="export-brand-toggle">

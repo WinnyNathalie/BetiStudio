@@ -19,7 +19,11 @@ import {
 import { initialEdit, render } from "../engine";
 
 async function resizeLogoToDataUrl(file: File): Promise<string> {
-  if (!["image/png", "image/webp", "image/svg+xml", "image/jpeg"].includes(file.type))
+  if (
+    !["image/png", "image/webp", "image/svg+xml", "image/jpeg"].includes(
+      file.type,
+    )
+  )
     throw Error("Choose a PNG, WebP, SVG, or JPEG logo image.");
   if (file.size > 5 * 1024 * 1024)
     throw Error("Logo file exceeds 5 MB. Choose a smaller mark.");
@@ -91,9 +95,7 @@ export function BrandKitDialog({
   const activeKit = kits.find((k) => k.id === activeId) ?? kits[0];
   const config: BrandKitConfig = activeKit ?? defaultBrandKit;
   function setConfig(
-    nextOrUpdater:
-      | BrandKitConfig
-      | ((prev: BrandKitConfig) => BrandKitConfig),
+    nextOrUpdater: BrandKitConfig | ((prev: BrandKitConfig) => BrandKitConfig),
   ) {
     setKits((prev) =>
       prev.map((k) => {
@@ -123,8 +125,7 @@ export function BrandKitDialog({
     if (!target || !sampleImage) return;
     const base = render(sampleImage, initialEdit(), 520);
     const composed = composeExportCanvas(base, {
-      frameStyle:
-        config.position === "margin-bottom" ? "polaroid-4x5" : "none",
+      frameStyle: config.position === "margin-bottom" ? "polaroid-4x5" : "none",
       matteColor: "linen",
       brand: config,
       logoImage,
@@ -210,13 +211,30 @@ export function BrandKitDialog({
             >
               <Copy size={13} aria-hidden="true" /> Duplicate
             </button>
+            <button
+              className="org-chip"
+              onClick={() => {
+                const name = prompt("Brand Kit name", activeKit.name)?.trim();
+                if (name)
+                  setKits(
+                    kits.map((k) =>
+                      k === activeKit ? { ...k, name: name.slice(0, 60) } : k,
+                    ),
+                  );
+              }}
+            >
+              Rename kit
+            </button>
             {!activeKit.isDefault && (
               <button
                 type="button"
                 className="org-chip"
                 onClick={() =>
                   setKits((prev) =>
-                    prev.map((k) => ({ ...k, isDefault: k.id === activeKit.id })),
+                    prev.map((k) => ({
+                      ...k,
+                      isDefault: k.id === activeKit.id,
+                    })),
                   )
                 }
               >
@@ -228,7 +246,10 @@ export function BrandKitDialog({
                 type="button"
                 className="org-chip"
                 onClick={() => {
+                  if (!confirm("Delete " + activeKit.name + "?")) return;
                   const remaining = kits.filter((k) => k.id !== activeKit.id);
+                  if (activeKit.isDefault)
+                    remaining[0] = { ...remaining[0], isDefault: true };
                   setKits(remaining);
                   setActiveId(remaining[0].id);
                 }}
@@ -237,36 +258,102 @@ export function BrandKitDialog({
               </button>
             )}
           </div>
+          <label>
+            Watermark weight
+            <select
+              value={config.fontWeight ?? 600}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  fontWeight: +e.target.value as BrandKitConfig["fontWeight"],
+                })
+              }
+            >
+              {[500, 600, 700].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
           <details className="backup-option" style={{ marginBottom: 10 }}>
             <summary>Brand color palette ({activeKit.palette.length})</summary>
             <div className="org-toolbar" style={{ marginTop: 8 }}>
               {activeKit.palette.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="org-chip"
-                  title={`Copy ${c.hex}`}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(c.hex).catch(() => {});
-                    setMessage(`Copied ${c.name} (${c.hex})`);
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: 99,
-                      background: c.hex,
-                      border: "1px solid #999",
+                <span key={c.id}>
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="org-chip"
+                    title={`Copy ${c.hex}`}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(c.hex).catch(() => {});
+                      setMessage(`Copied ${c.name} (${c.hex})`);
                     }}
-                  />
-                  {c.name}
-                </button>
+                  >
+                    <span
+                      style={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: 99,
+                        background: c.hex,
+                        border: "1px solid #999",
+                      }}
+                    />
+                    {c.name}
+                  </button>
+                  <button
+                    className="org-chip"
+                    aria-label={"Edit " + c.name}
+                    onClick={() => {
+                      const input = prompt("HEX", c.hex);
+                      if (input === null) return;
+                      const hex = normalizeHex(input);
+                      if (!hex) {
+                        setError("Enter a valid HEX color.");
+                        return;
+                      }
+                      setError("");
+                      setKits(
+                        kits.map((k) =>
+                          k === activeKit
+                            ? {
+                                ...k,
+                                palette: k.palette.map((v) =>
+                                  v === c ? { ...v, hex } : v,
+                                ),
+                              }
+                            : k,
+                        ),
+                      );
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="org-chip"
+                    aria-label={"Remove " + c.name}
+                    onClick={() =>
+                      setKits(
+                        kits.map((k) =>
+                          k === activeKit
+                            ? {
+                                ...k,
+                                palette: k.palette.filter((v) => v !== c),
+                              }
+                            : k,
+                        ),
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                </span>
               ))}
             </div>
             <div className="org-toolbar">
               <input
                 type="text"
+                maxLength={80}
+                aria-label="Color name"
                 placeholder="Color name"
                 value={newColorName}
                 onChange={(e) => setNewColorName(e.target.value)}
@@ -274,6 +361,7 @@ export function BrandKitDialog({
               />
               <input
                 type="text"
+                aria-label="Palette HEX"
                 placeholder="#243B55"
                 value={newColorHex}
                 onChange={(e) => setNewColorHex(e.target.value)}
@@ -327,10 +415,7 @@ export function BrandKitDialog({
             />
           </label>
           <div className="brand-logo-row">
-            <button
-              type="button"
-              onClick={() => logoInput.current?.click()}
-            >
+            <button type="button" onClick={() => logoInput.current?.click()}>
               <Upload size={15} aria-hidden="true" />{" "}
               {config.logoDataUrl ? "Replace logo" : "Upload logo"}
             </button>
@@ -392,7 +477,11 @@ export function BrandKitDialog({
           <div className="brand-inline-controls">
             <div>
               <span>Size</span>
-              <div className="color-tabs" role="group" aria-label="Watermark size">
+              <div
+                className="color-tabs"
+                role="group"
+                aria-label="Watermark size"
+              >
                 {(["small", "medium", "large"] as BrandScale[]).map((s) => (
                   <button
                     key={s}
@@ -410,7 +499,11 @@ export function BrandKitDialog({
             </div>
             <div>
               <span>Text tone</span>
-              <div className="color-tabs" role="group" aria-label="Watermark tone">
+              <div
+                className="color-tabs"
+                role="group"
+                aria-label="Watermark tone"
+              >
                 {(["light", "dark"] as const).map((t) => (
                   <button
                     key={t}
@@ -491,6 +584,30 @@ export function BrandKitDialog({
         <section>
           <canvas
             ref={previewCanvas}
+            title="Click preview to sample a palette color"
+            onClick={(e) => {
+              const c = e.currentTarget,
+                box = c.getBoundingClientRect();
+              const pixel = c
+                .getContext("2d")
+                ?.getImageData(
+                  Math.floor(((e.clientX - box.left) * c.width) / box.width),
+                  Math.floor(((e.clientY - box.top) * c.height) / box.height),
+                  1,
+                  1,
+                ).data;
+              if (pixel?.[3]) {
+                const hex =
+                  "#" +
+                  Array.from(pixel.slice(0, 3), (n) =>
+                    n.toString(16).padStart(2, "0"),
+                  ).join("");
+                setNewColorHex(hex);
+                setMessage(
+                  "Sampled " + hex + ". Add it in Brand color palette.",
+                );
+              }
+            }}
             className="look-preview"
             aria-label="Brand Kit watermark preview"
           />

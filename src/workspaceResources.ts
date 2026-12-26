@@ -93,6 +93,7 @@ async function brand(b: BrandKitConfig) {
       ].includes(b.position) &&
       ["small", "medium", "large"].includes(b.scale) &&
       range(b.opacity) &&
+      (b.fontWeight === undefined || [500, 600, 700].includes(b.fontWeight)) &&
       ["light", "dark"].includes(b.tone) &&
       (b.showDateStamp === undefined || typeof b.showDateStamp === "boolean"),
   );
@@ -132,41 +133,7 @@ export async function validateResources(r: Resources, version: number) {
     unique(k.palette);
     for (const c of k.palette) verify(named(c.name) && color(c.hex));
   }
-  for (const t of templates) {
-    verify(
-      named(t.name) &&
-        range(t.width, 1, 16384) &&
-        range(t.height, 1, 16384) &&
-        t.width * t.height <= 80000000 &&
-        Number.isInteger(t.width) &&
-        Number.isInteger(t.height) &&
-        color(t.backgroundColor) &&
-        color(t.borderColor) &&
-        range(t.marginPct) &&
-        range(t.safeAreaPct) &&
-        range(t.borderWidthPx, 0, 1024) &&
-        range(t.productScalePct, 0, 500) &&
-        range(t.offsetXPct, -100) &&
-        range(t.offsetYPct, -100) &&
-        typeof t.includeBrandWatermark === "boolean",
-    );
-    unique(t.textLayers);
-    for (const l of t.textLayers)
-      verify(
-        typeof l.text === "string" &&
-          l.text.length <= 10000 &&
-          range(l.xPct) &&
-          range(l.yPct) &&
-          range(l.fontSizePct) &&
-          [500, 600, 700].includes(l.fontWeight) &&
-          color(l.color) &&
-          ["left", "center", "right"].includes(l.align) &&
-          range(l.letterSpacing, -100) &&
-          range(l.lineHeight, 0, 20) &&
-          range(l.opacity) &&
-          range(l.rotation, -360, 360),
-      );
-  }
+  validateTemplates(templates);
   verify(
     Object.keys(shortcuts).length === Object.keys(DEFAULT_SHORTCUTS).length,
   );
@@ -269,4 +236,64 @@ export function resourcePlan(
         );
     },
   };
+}
+
+export function validateTemplates(templates: ProductTemplate[]) {
+  unique(templates);
+  for (const t of templates) {
+    verify(
+      named(t.name) &&
+        range(t.width, 1, 16384) &&
+        range(t.height, 1, 16384) &&
+        t.width * t.height <= 80000000 &&
+        Number.isInteger(t.width) &&
+        Number.isInteger(t.height) &&
+        color(t.backgroundColor) &&
+        color(t.borderColor) &&
+        range(t.marginPct) &&
+        range(t.safeAreaPct) &&
+        range(t.borderWidthPx, 0, 1024) &&
+        range(t.productScalePct, 0, 500) &&
+        range(t.offsetXPct, -100) &&
+        range(t.offsetYPct, -100) &&
+        typeof t.includeBrandWatermark === "boolean",
+    );
+    verify(t.kitId === undefined || named(t.kitId));
+    verify(t.cleanDetail === undefined || typeof t.cleanDetail === "boolean");
+    verify(t.rounded === undefined || typeof t.rounded === "boolean");
+    if (t.fields !== undefined)
+      for (const key of ["brand", "product", "dimensions"] as const)
+        verify(
+          typeof t.fields?.[key] === "string" && t.fields[key].length <= 256,
+        );
+    if (t.cleanup !== undefined) {
+      const c = t.cleanup;
+      verify(
+        c &&
+          typeof c.enabled === "boolean" &&
+          color(c.sampleHex) &&
+          color(c.targetHex) &&
+          range(c.threshold, 0, 80) &&
+          range(c.feather, 0, 40) &&
+          range(c.protectCenterPct, 0, 85),
+      );
+    }
+    unique(t.textLayers);
+    for (const l of t.textLayers)
+      verify(
+        (l.locked === undefined || typeof l.locked === "boolean") &&
+          typeof l.text === "string" &&
+          l.text.length <= 10000 &&
+          range(l.xPct) &&
+          range(l.yPct) &&
+          range(l.fontSizePct) &&
+          [500, 600, 700].includes(l.fontWeight) &&
+          color(l.color) &&
+          ["left", "center", "right"].includes(l.align) &&
+          range(l.letterSpacing, -100) &&
+          range(l.lineHeight, 0, 20) &&
+          range(l.opacity) &&
+          range(l.rotation, -360, 360),
+      );
+  }
 }

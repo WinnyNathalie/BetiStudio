@@ -1,6 +1,21 @@
-import { drawBrandWatermark, hasBrandContent, type BrandKitConfig } from "./brand";
+import {
+  applyBackgroundCleanup,
+  type BackgroundCleanupConfig,
+} from "./backgroundCleanup";
+import { validateTemplates } from "./workspaceResources";
+export type ProductFields = {
+  brand: string;
+  product: string;
+  dimensions: string;
+};
+import {
+  drawBrandWatermark,
+  hasBrandContent,
+  type BrandKitConfig,
+} from "./brand";
 
 export type TextLayer = {
+  locked?: boolean;
   id: string;
   text: string;
   xPct: number;
@@ -16,6 +31,11 @@ export type TextLayer = {
 };
 
 export type ProductTemplate = {
+  kitId?: string;
+  cleanDetail?: boolean;
+  rounded?: boolean;
+  fields?: ProductFields;
+  cleanup?: BackgroundCleanupConfig;
   id: string;
   name: string;
   width: number;
@@ -52,7 +72,7 @@ export const BUILTIN_PRODUCT_TEMPLATES: ProductTemplate[] = [
     textLayers: [
       {
         id: "txt-title",
-        text: "Product Name",
+        text: "{product}",
         xPct: 50,
         yPct: 88,
         fontSizePct: 3.4,
@@ -66,7 +86,7 @@ export const BUILTIN_PRODUCT_TEMPLATES: ProductTemplate[] = [
       },
       {
         id: "txt-subtitle",
-        text: "Dimensions · Material",
+        text: "{dimensions}",
         xPct: 50,
         yPct: 93,
         fontSizePct: 2.1,
@@ -82,6 +102,7 @@ export const BUILTIN_PRODUCT_TEMPLATES: ProductTemplate[] = [
   },
   {
     id: "tpl-product-detail",
+    cleanDetail: true,
     name: "Product Detail (1:1 Clean)",
     width: 1200,
     height: 1200,
@@ -129,13 +150,49 @@ export const BUILTIN_PRODUCT_TEMPLATES: ProductTemplate[] = [
   },
 ];
 
+BUILTIN_PRODUCT_TEMPLATES.push({
+  ...structuredClone(BUILTIN_PRODUCT_TEMPLATES[0]),
+  id: "tpl-product-portrait",
+  name: "Product Portrait (4:5)",
+  height: 1500,
+});
+
+export const isDetail = (t: ProductTemplate) =>
+  t.id === "tpl-product-detail" || !!t.cleanDetail;
+export const useWatermark = (t: ProductTemplate) =>
+  !isDetail(t) && t.includeBrandWatermark;
+export function fieldsOf(t: ProductTemplate): ProductFields {
+  return (
+    t.fields ?? { brand: "", product: "Product Name", dimensions: "Dimensions" }
+  );
+}
+export async function productFonts() {
+  await document.fonts.load('600 16px "Plus Jakarta Sans Variable"');
+  await document.fonts.ready;
+}
+export function cleanPhoto(
+  photo: HTMLCanvasElement,
+  cleanup?: BackgroundCleanupConfig,
+) {
+  if (!cleanup?.enabled) return;
+  const ctx = photo.getContext("2d", { willReadFrequently: true })!;
+  const image = ctx.getImageData(0, 0, photo.width, photo.height);
+  applyBackgroundCleanup(image.data, photo.width, cleanup);
+  ctx.putImageData(image, 0, 0);
+}
 export function loadProductTemplates(): ProductTemplate[] {
   try {
     const raw = localStorage.getItem(TEMPLATES_KEY);
     if (!raw) return BUILTIN_PRODUCT_TEMPLATES.map((t) => ({ ...t }));
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as ProductTemplate[];
+      validateTemplates(parsed);
+      return [
+        ...parsed,
+        ...BUILTIN_PRODUCT_TEMPLATES.filter(
+          (b) => !parsed.some((t) => t.id === b.id),
+        ),
+      ];
     }
   } catch {
     // Fallback to built-ins.
@@ -144,6 +201,15 @@ export function loadProductTemplates(): ProductTemplate[] {
 }
 
 export function saveProductTemplates(templates: ProductTemplate[]): void {
+  validateTemplates(templates);
+  const stored = localStorage.getItem(TEMPLATES_KEY);
+  if (stored !== null) {
+    try {
+      validateTemplates(JSON.parse(stored));
+    } catch {
+      throw Error("Existing template data is invalid. Originals kept.");
+    }
+  }
   try {
     localStorage.setItem(TEMPLATES_KEY, JSON.stringify(templates));
   } catch {
@@ -162,6 +228,15 @@ export function renderProductTemplate(
   },
 ): HTMLCanvasElement {
   const scale = options?.scale ?? 1;
+  if (
+    !Number.isInteger(template.width) ||
+    !Number.isInteger(template.height) ||
+    Math.min(template.width, template.height) < 1 ||
+    template.width * template.height > 80000000 ||
+    Math.max(template.width, template.height) > 16384
+  )
+    throw Error("Invalid template size.");
+  const clean = isDetail(template);
   const out = document.createElement("canvas");
   out.width = Math.max(1, Math.round(template.width * scale));
   out.height = Math.max(1, Math.round(template.height * scale));
@@ -175,21 +250,21 @@ export function renderProductTemplate(
   ctx.fillRect(0, 0, template.width, template.height);
 
   // Product placement with aspect preservation and alignment offsets
-  const marginX = (template.width * template.marginPct) / 100;
-  const marginY = (template.height * template.marginPct) / 100;
+  const marginX = (template.width * Math.min(49,template.marginPct)) / 100;
+  const marginY = (template.height * Math.min(49,template.marginPct)) / 100;
   const availW = Math.max(1, template.width - marginX * 2);
   const availH = Math.max(1, template.height - marginY * 2);
   const fit = Math.min(availW / photo.width, availH / photo.height);
-  const userScale = Math.max(0.2, Math.min(1.5, template.productScalePct / 100));
-  const drawW = Math.max(1, Math.round(photo.width * fit * userScale));
-  const drawH = Math.max(1, Math.round(photo.height * fit * userScale));
-  const drawX = Math.round(
-    (template.width - drawW) / 2 + (template.offsetXPct / 100) * template.width,
-  );
-  const drawY = Math.round(
-    (template.height - drawH) / 2 + (template.offsetYPct / 100) * template.height,
-  );
-
+  const userScale = Math.max(0.2, Math.min(1, template.productScalePct / 100));
+  const drawW = photo.width * fit * userScale,
+    drawH = photo.height * fit * userScale;
+  const place = (side: number, len: number, margin: number, offset: number) =>
+    Math.min(
+      side - margin - len,
+      Math.max(margin, (side - len) / 2 + (side * offset) / 100),
+    );
+  const drawX = place(template.width, drawW, marginX, template.offsetXPct);
+  const drawY = place(template.height, drawH, marginY, template.offsetYPct);
   ctx.drawImage(photo, drawX, drawY, drawW, drawH);
 
   // Optional minimal border
@@ -197,43 +272,89 @@ export function renderProductTemplate(
     ctx.strokeStyle = template.borderColor || "#E2DDD4";
     ctx.lineWidth = template.borderWidthPx;
     const inset = template.borderWidthPx / 2;
-    ctx.strokeRect(
+    ctx.beginPath();
+    ctx.roundRect(
       inset,
       inset,
       template.width - template.borderWidthPx,
       template.height - template.borderWidthPx,
+      template.rounded ? Math.min(template.width, template.height) * 0.03 : 0,
     );
+    ctx.stroke();
   }
 
   // Text overlays (FR-24)
-  for (const layer of template.textLayers) {
-    if (!layer.text.trim()) continue;
-    ctx.save();
-    const x = (layer.xPct / 100) * template.width;
-    const y = (layer.yPct / 100) * template.height;
-    const fontSize = Math.max(
-      12,
-      Math.round((Math.min(template.width, template.height) * layer.fontSizePct) / 100),
-    );
-    ctx.translate(x, y);
-    if (layer.rotation) ctx.rotate((layer.rotation * Math.PI) / 180);
-    ctx.globalAlpha = Math.max(0.05, Math.min(1, layer.opacity / 100));
-    ctx.fillStyle = layer.color || "#16263A";
-    ctx.font = `${layer.fontWeight} ${fontSize}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
-    ctx.textAlign = layer.align;
-    ctx.textBaseline = "middle";
-    const lines = layer.text.split("\n");
-    const stepY = fontSize * (layer.lineHeight || 1.2);
-    const startY = -((lines.length - 1) * stepY) / 2;
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, 0, startY + idx * stepY, template.width * 0.9);
-    });
-    ctx.restore();
-  }
+  const fields = fieldsOf(template);
+  if (!clean)
+    for (const layer of template.textLayers) {
+      const text = layer.text.replace(
+        /\{(brand|product|dimensions)\}/g,
+        (_, key: keyof ProductFields) => fields[key],
+      );
+      if (!text.trim()) continue;
+      ctx.save();
+      const size = Math.max(
+        1,
+        (Math.min(template.width, template.height) * layer.fontSizePct) / 100,
+      );
+      ctx.font =
+        layer.fontWeight +
+        " " +
+        size +
+        'px "Plus Jakarta Sans Variable",system-ui,sans-serif';
+      ctx.letterSpacing = layer.letterSpacing + "px";
+      ctx.fillStyle = layer.color;
+      ctx.globalAlpha = layer.opacity / 100;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = layer.align;
+      const lines = text.split("\n");
+      const w =
+        Math.max(1, ...lines.map((l) => ctx.measureText(l).width)) +
+        size * 0.15;
+      const step = size * Math.max(1, layer.lineHeight);
+      const h = step * (lines.length - 1) + size * 1.45;
+      const angle = (layer.rotation * Math.PI) / 180,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      const bw = Math.abs(c) * w + Math.abs(s) * h,
+        bh = Math.abs(s) * w + Math.abs(c) * h;
+      const safe = Math.min(0.45, template.safeAreaPct / 100);
+      const fitText = Math.min(
+        1,
+        (template.width * (1 - 2 * safe)) / bw,
+        (template.height * (1 - 2 * safe)) / bh,
+      );
+      const offset =
+        layer.align === "center"
+          ? 0
+          : ((layer.align === "left" ? 1 : -1) * w) / 2;
+      const axis = (
+        side: number,
+        position: number,
+        length: number,
+        shift: number,
+      ) => {
+        const inset = side * safe + (length * fitText) / 2;
+        return Math.max(
+          inset,
+          Math.min(side - inset, (side * position) / 100 + shift * fitText),
+        );
+      };
+      ctx.translate(
+        axis(template.width, layer.xPct, bw, c * offset),
+        axis(template.height, layer.yPct, bh, s * offset),
+      );
+      ctx.rotate(angle);
+      ctx.scale(fitText, fitText);
+      lines.forEach((line, i) =>
+        ctx.fillText(line, -offset, (i - (lines.length - 1) / 2) * step),
+      );
+      ctx.restore();
+    }
 
   // Brand watermark
   if (
-    template.includeBrandWatermark &&
+    useWatermark(template) &&
     options?.brand &&
     (hasBrandContent(options.brand) || options.logoImage)
   ) {
