@@ -1,5 +1,10 @@
 import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
+import { CompareOverlay, type CanvasBox } from "./editor/CompareOverlay";
+import { EditorToolbar } from "./editor/EditorToolbar";
+import { ExportDialog } from "./editor/ExportDialog";
+import { useEditorHistory } from "./editor/useEditorHistory";
+import { useExportPreview } from "./editor/useExportPreview";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -26,13 +31,10 @@ import {
 import {
   Sparkles,
   ClipboardList,
-  Columns2,
   Copy,
   ClipboardPaste,
   Pipette,
   WandSparkles,
-  CircleHelp,
-  Share2,
 } from "lucide-react";
 import { useAutosave } from "./useAutosave";
 import { thumbnail, type Session } from "../projects";
@@ -42,24 +44,18 @@ import { histogram } from "../histogram";
 import { useEffect, useRef, useState } from "react";
 import {
   Brush,
-  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Crop,
-  Download,
-  Eye,
   FlipHorizontal,
   FlipVertical,
-  ImagePlus,
   Maximize,
   Minus,
   Plus,
-  Redo2,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
   Sun,
-  Undo2,
 } from "lucide-react";
 import {
   geometry,
@@ -68,7 +64,6 @@ import {
   initialEdit,
   render,
   type Adjustments,
-  type Edit,
 } from "../engine";
 
 const colorModes = [
@@ -138,11 +133,26 @@ export function Editor({
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
   const autosave = useAutosave(session);
   const [name, setName] = useState(session.project.name);
+  const {
+    edit,
+    current,
+    history,
+    redo,
+    interacting,
+    update,
+    commit,
+    begin,
+    end,
+    setValue,
+    resetValue,
+    resetFields,
+    undo,
+    forward,
+  } = useEditorHistory(session.project.edit, (next) =>
+    autosave.change({ edit: next }),
+  );
   const [tool, setTool] = useState<Tool>("Light"),
     [panel, setPanel] = useState(true),
-    [edit, setEdit] = useState<Edit>(session.project.edit),
-    [history, setHistory] = useState<Edit[]>([]),
-    [redo, setRedo] = useState<Edit[]>([]),
     [tones, setTones] = useState<ReturnType<typeof histogram> | null>(null),
     [clipping, setClipping] = useState(false),
     [compare, setCompare] = useState(false),
@@ -160,8 +170,7 @@ export function Editor({
     }),
     [frameStyle, setFrameStyle] = useState<FrameStyle>("none"),
     [matteColor, setMatteColor] = useState<MatteColor>("linen"),
-    [estimatedBytes, setEstimatedBytes] = useState<number | null>(null),
-    [exportPreviewUrl, setExportPreviewUrl] = useState(""),
+    [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
     [canShareFiles] = useState(() => {
       try {
@@ -190,20 +199,14 @@ export function Editor({
       () => (session.project.name.trim() || "betistudio") + "-edited",
     ),
     [customFilename, setCustomFilename] = useState(false),
-    [canvasBox, setCanvasBox] = useState<{
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    } | null>(null),
+    [canvasBox, setCanvasBox] = useState<CanvasBox | null>(null),
     [brushCursor, setBrushCursor] = useState<{
       x: number;
       y: number;
       diameter: number;
     } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null),
-    exportDialog = useRef<HTMLDialogElement>(null),
-    splitDrag = useRef<number | null>(null),
+    exportToken = useRef(0),
     cropDrag = useRef<{
       id: number;
       x: number;
@@ -221,9 +224,7 @@ export function Editor({
       startH: number;
       boxW: number;
       boxH: number;
-    } | null>(null),
-    current = useRef(edit),
-    transaction = useRef<Edit | null>(null);
+    } | null>(null);
   const logoImage = useLogoImage(brandKit.logoDataUrl);
   const viewport = useViewport(canvas);
   const brush = useBrush(canvas, commit, edit);
@@ -241,55 +242,6 @@ export function Editor({
   const selected = showMask ? brush.index : -1;
   const matrix = brush.matrix;
   const clean = useRef<HTMLCanvasElement | null>(null);
-  function update(next: Edit) {
-    current.current = next;
-    setEdit(next);
-    autosave.change({ edit: next });
-  }
-  function commit(next: Edit) {
-    if (JSON.stringify(current.current) === JSON.stringify(next)) return;
-    const previous = current.current;
-    setHistory((h) => [...h.slice(-49), previous]);
-    setRedo([]);
-    update(next);
-  }
-  function begin() {
-    if (!transaction.current) transaction.current = current.current;
-  }
-  function end() {
-    const start = transaction.current;
-    transaction.current = null;
-    if (start && JSON.stringify(start) !== JSON.stringify(current.current)) {
-      setHistory((h) => [...h.slice(-49), start]);
-      setRedo([]);
-    }
-  }
-  function setValue(key: Adjustment, value: number) {
-    update({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, [key]: value },
-    });
-  }
-  function resetValue(key: Adjustment) {
-    commit({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, [key]: 0 },
-    });
-  }
-  function undo() {
-    if (!history.length) return;
-    const previous = current.current;
-    setRedo((f) => [previous, ...f]);
-    update(history[history.length - 1]);
-    setHistory((h) => h.slice(0, -1));
-  }
-  function forward() {
-    if (!redo.length) return;
-    const previous = current.current;
-    setHistory((h) => [...h, previous]);
-    update(redo[0]);
-    setRedo((f) => f.slice(1));
-  }
   useEffect(() => {
     let alive = true;
     let loaded: ImageBitmap | null = null;
@@ -323,13 +275,14 @@ export function Editor({
   }, [session]);
   useEffect(() => {
     if (!bitmap || !canvas.current) return;
+    const previewMaxSide = interacting ? 720 : 1200;
     const id = requestAnimationFrame(() => {
       try {
         let overlay: HTMLCanvasElement | undefined;
         const out = render(
           bitmap,
           edit,
-          1200,
+          previewMaxSide,
           showingOriginal,
           false,
           (pixels) => setTones(histogram(pixels)),
@@ -347,7 +300,7 @@ export function Editor({
         const ctx = target.getContext("2d")!;
         ctx.drawImage(out, 0, 0);
         if (splitOpen && !showingOriginal) {
-          const orig = render(bitmap, edit, 1200, true);
+          const orig = render(bitmap, edit, previewMaxSide, true);
           const splitX = Math.round((out.width * splitPos) / 100);
           ctx.save();
           ctx.beginPath();
@@ -392,6 +345,7 @@ export function Editor({
   }, [
     bitmap,
     edit,
+    interacting,
     showingOriginal,
     showMask,
     matrix,
@@ -426,10 +380,7 @@ export function Editor({
 
   useEffect(() => {
     if (!exportOpen) return;
-    const freshBrand = loadBrandKit();
-    setBrandKit(freshBrand);
-    const dialog = exportDialog.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    setBrandKit(loadBrandKit());
   }, [exportOpen]);
 
   useEffect(() => {
@@ -587,59 +538,10 @@ export function Editor({
   const { limit, baseOutput, output, invalid } = exportPlan(
     crop, size, longEdge, frameStyle,
   );
-
-  useEffect(() => {
-    if (!exportOpen || !bitmap) {
-      setEstimatedBytes(null);
-      setExportPreviewUrl("");
-      return;
-    }
-    let alive = true;
-    const timer = setTimeout(() => {
-      try {
-        const thumbBase = render(bitmap, edit, 420);
-        const thumbComposed = composeExportCanvas(thumbBase, {
-          targetSize: !invalid && baseOutput ? baseOutput : undefined,
-          frameStyle,
-          matteColor,
-          brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-          logoImage,
-        });
-        if (alive) {
-          setExportPreviewUrl(thumbComposed.toDataURL("image/webp", 0.85));
-        }
-        if (invalid || !output || Math.max(output.width, output.height) > 2500) {
-          if (alive) setEstimatedBytes(null);
-          return;
-        }
-        const rendered = render(bitmap, edit, limit, false, size === "custom");
-        const composed = composeExportCanvas(rendered, {
-          frameStyle,
-          matteColor,
-          brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-          logoImage,
-        });
-        composed.toBlob(
-          (b) => {
-            if (alive) setEstimatedBytes(b ? b.size : null);
-          },
-          format,
-          quality / 100,
-        );
-      } catch {
-        if (alive) setEstimatedBytes(null);
-      }
-    }, 120);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [
+  const { exportPreviewUrl, estimatedBytes } = useExportPreview({
     exportOpen,
     bitmap,
     edit,
-    limit,
-    size,
     frameStyle,
     matteColor,
     applyBrand,
@@ -648,11 +550,9 @@ export function Editor({
     format,
     quality,
     invalid,
-    baseOutput?.width,
-    baseOutput?.height,
-    output?.width,
-    output?.height,
-  ]);
+    baseOutput,
+    output,
+  });
   function frameControl(
     field: keyof Frame,
     title: string,
@@ -760,18 +660,38 @@ export function Editor({
     });
     setToast("Auto tone applied");
   }
-  async function buildExportBlob() {
+  function cancelExport() {
+    exportToken.current += 1;
+    setBusy(false);
+    setExportProgress("");
+  }
+  async function buildExportBlob(token: number) {
     if (!bitmap || invalid) return null;
+    setExportProgress("Rendering photo…");
+    await new Promise((r) => setTimeout(r, 16));
+    if (exportToken.current !== token) return null;
     const rendered = render(bitmap, edit, limit, false, size === "custom");
+    if (exportToken.current !== token) return null;
+    setExportProgress("Composing frame & watermark…");
     const out = composeExportCanvas(rendered, {
       frameStyle,
       matteColor,
       brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
       logoImage,
     });
+    if (exportToken.current !== token) return null;
+    setExportProgress("Encoding file…");
     const blob = await new Promise<Blob | null>((r) =>
       out.toBlob(r, format, quality / 100),
     );
+    // Release intermediate canvas backing store promptly.
+    if (out !== rendered) {
+      out.width = 0;
+      out.height = 0;
+    }
+    rendered.width = 0;
+    rendered.height = 0;
+    if (exportToken.current !== token) return null;
     if (!blob || blob.type !== format)
       throw Error("This browser cannot export the selected format.");
     const ext =
@@ -780,13 +700,13 @@ export function Editor({
     return { blob, safeName };
   }
   async function exportPhoto() {
-    if (!bitmap || invalid) return;
+    if (!bitmap || invalid || busy) return;
+    const token = ++exportToken.current;
     setBusy(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 50));
     try {
-      const built = await buildExportBlob();
-      if (!built) return;
+      const built = await buildExportBlob(token);
+      if (!built || exportToken.current !== token) return;
       const url = URL.createObjectURL(built.blob),
         a = document.createElement("a");
       a.href = url;
@@ -795,21 +715,28 @@ export function Editor({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportOpen(false);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Export failed. Try a smaller image.",
-      );
+      if (exportToken.current === token) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Export failed. Try a smaller image.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (exportToken.current === token) {
+        setBusy(false);
+        setExportProgress("");
+      }
     }
   }
   async function sharePhoto() {
-    if (!bitmap || invalid || !canShareFiles) return;
+    if (!bitmap || invalid || !canShareFiles || busy) return;
+    const token = ++exportToken.current;
     setBusy(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 30));
     try {
-      const built = await buildExportBlob();
-      if (!built) return;
+      const built = await buildExportBlob(token);
+      if (!built || exportToken.current !== token) return;
       const file = new File([built.blob], built.safeName, { type: format });
       if (!navigator.canShare?.({ files: [file] })) {
         throw Error("Sharing files is not available for this format.");
@@ -818,9 +745,16 @@ export function Editor({
       setExportOpen(false);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      setError(e instanceof Error ? e.message : "Could not share this photo.");
+      if (exportToken.current === token) {
+        setError(
+          e instanceof Error ? e.message : "Could not share this photo.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (exportToken.current === token) {
+        setBusy(false);
+        setExportProgress("");
+      }
     }
   }
   const modeModified: Record<(typeof colorModes)[number], boolean> = {
@@ -962,13 +896,6 @@ export function Editor({
           ],
     );
   }
-  function resetFields(keys: Adjustment[]) {
-    const changes = Object.fromEntries(keys.map((k) => [k, 0]));
-    commit({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, ...changes },
-    });
-  }
   return (
     <div className="editor-shell">
       {autosave.error && (
@@ -977,99 +904,44 @@ export function Editor({
           <button onClick={() => void autosave.flush()}>Retry</button>
         </div>
       )}
-      <header className="editor-bar">
-        <div className="editor-bar-left">
-          <IconButton
-            label="Back to Home"
-            onClick={() => void autosave.leave(onBack)}
-          >
-            <ArrowLeft size={19} />
-          </IconButton>
-          <div className="editor-name">
-            <input
-              aria-label="Project name"
-              maxLength={100}
-              value={name}
-              onChange={(e) => {
-                const n = e.target.value;
-                setName(n);
-                if (n.trim()) autosave.change({ name: n.trim() });
-              }}
-              onBlur={() => setName(name.trim() || autosave.name())}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-            />
-            <span aria-live="polite">{autosave.status}</span>
-          </div>
-        </div>
-        <div className="editor-bar-center">
-          <IconButton label="Undo" disabled={!history.length} onClick={undo}>
-            <Undo2 size={18} />
-          </IconButton>
-          <IconButton label="Redo" disabled={!redo.length} onClick={forward}>
-            <Redo2 size={18} />
-          </IconButton>
-          <span className="divider" />
-          <button
-            className={"button compare " + (showingOriginal ? "pressed" : "")}
-            onClick={() => {
-              const next = !compare;
-              setCompare(next);
-              if (next) setSplitOpen(false);
-            }}
-            aria-label={compare ? "Show edited photo" : "Show original photo"}
-            aria-pressed={compare}
-          >
-            <Eye size={17} aria-hidden="true" />
-            <span>{showingOriginal ? "Original" : "Compare"}</span>
-          </button>
-          <button
-            className={"button split-compare " + (splitOpen ? "pressed" : "")}
-            onClick={() => {
-              const next = !splitOpen;
-              setSplitOpen(next);
-              if (next) {
-                setCompare(false);
-                setPickingWb(false);
-              }
-            }}
-            aria-label="Split comparison"
-            aria-pressed={splitOpen}
-          >
-            <Columns2 size={16} aria-hidden="true" />
-            <span>Split</span>
-          </button>
-        </div>
-        <div className="editor-bar-right">
-          <IconButton
-            label="Help and shortcuts"
-            onClick={() => setHelpOpen(true)}
-          >
-            <CircleHelp size={18} />
-          </IconButton>
-          <button
-            className="button import-again"
-            onClick={() => void autosave.leave(onImport)}
-          >
-            <ImagePlus size={16} aria-hidden="true" />
-            <span>Import</span>
-          </button>
-          <button
-            className="button primary export"
-            disabled={!bitmap}
-            onClick={() => {
-              if (!customFilename)
-                setFilename((name.trim() || "betistudio") + "-edited");
-              setExportOpen(true);
-            }}
-            aria-label="Export photo"
-          >
-            <Download size={16} aria-hidden="true" />
-            <span>Export</span>
-          </button>
-        </div>
-      </header>
+      <EditorToolbar
+        name={name}
+        autosaveStatus={autosave.status}
+        canUndo={history.length > 0}
+        canRedo={redo.length > 0}
+        compare={compare}
+        showingOriginal={showingOriginal}
+        splitOpen={splitOpen}
+        canExport={Boolean(bitmap)}
+        onBack={() => void autosave.leave(onBack)}
+        onNameChange={(n) => {
+          setName(n);
+          if (n.trim()) autosave.change({ name: n.trim() });
+        }}
+        onNameBlur={() => setName(name.trim() || autosave.name())}
+        onUndo={undo}
+        onRedo={forward}
+        onToggleCompare={() => {
+          const next = !compare;
+          setCompare(next);
+          if (next) setSplitOpen(false);
+        }}
+        onToggleSplit={() => {
+          const next = !splitOpen;
+          setSplitOpen(next);
+          if (next) {
+            setCompare(false);
+            setPickingWb(false);
+          }
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
+        onImport={() => void autosave.leave(onImport)}
+        onOpenExport={() => {
+          if (!customFilename)
+            setFilename((name.trim() || "betistudio") + "-edited");
+          setExportOpen(true);
+        }}
+      />
       {error && (
         <div className="editor-error" role="alert">
           {error}
@@ -1329,72 +1201,16 @@ export function Editor({
             {showingOriginal && (
               <span className="original-badge">Original color</span>
             )}
-            {splitOpen &&
-              !showingOriginal &&
-              bitmap &&
-              canvasBox && (
-                <div
-                  className="split-overlay"
-                  style={{
-                    left: canvasBox.left,
-                    top: canvasBox.top,
-                    width: canvasBox.width,
-                    height: canvasBox.height,
-                  }}
-                >
-                  <span className="split-tag before">Original</span>
-                  <span className="split-tag after">Edited</span>
-                  <div
-                    className="split-divider"
-                    role="slider"
-                    tabIndex={0}
-                    aria-label="Before and after split divider"
-                    aria-valuemin={5}
-                    aria-valuemax={95}
-                    aria-valuenow={Math.round(splitPos)}
-                    style={{ left: `${splitPos}%` }}
-                    onKeyDown={(e) => {
-                      const step = e.shiftKey ? 10 : 2;
-                      if (e.key === "ArrowLeft") {
-                        e.preventDefault();
-                        setSplitPos((p) => Math.max(5, p - step));
-                      } else if (e.key === "ArrowRight") {
-                        e.preventDefault();
-                        setSplitPos((p) => Math.min(95, p + step));
-                      }
-                    }}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      splitDrag.current = e.pointerId;
-                    }}
-                    onPointerMove={(e) => {
-                      if (splitDrag.current !== e.pointerId || !canvasBox)
-                        return;
-                      e.stopPropagation();
-                      const stageEl = canvas.current?.parentElement;
-                      if (!stageEl) return;
-                      const sRect = stageEl.getBoundingClientRect();
-                      const relX =
-                        ((e.clientX - sRect.left - canvasBox.left) /
-                          canvasBox.width) *
-                        100;
-                      setSplitPos(Math.max(5, Math.min(95, relX)));
-                    }}
-                    onPointerUp={(e) => {
-                      if (splitDrag.current === e.pointerId)
-                        splitDrag.current = null;
-                    }}
-                    onPointerCancel={() => {
-                      splitDrag.current = null;
-                    }}
-                  >
-                    <span className="split-knob" aria-hidden="true">
-                      ‹ ›
-                    </span>
-                  </div>
-                </div>
-              )}
+            {splitOpen && !showingOriginal && bitmap && canvasBox && (
+              <CompareOverlay
+                canvasBox={canvasBox}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                getStageRect={() =>
+                  canvas.current?.parentElement?.getBoundingClientRect() ?? null
+                }
+              />
+            )}
             {!bitmap && !error && (
               <span className="stage-loading">Loading photo…</span>
             )}
@@ -1764,208 +1580,48 @@ export function Editor({
         />
       )}
       {exportOpen && (
-        <dialog
-          ref={exportDialog}
-          className="export-dialog"
-          aria-labelledby="export-title"
-          onCancel={(e) => {
-            e.preventDefault();
-            if (!busy) setExportOpen(false);
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !busy) setExportOpen(false);
-          }}
-        >
-          <div className="export-dialog-inner">
-            <h2 id="export-title">Export photo</h2>
-            {exportPreviewUrl && (
-              <div className="export-preview-box">
-                <img
-                  src={exportPreviewUrl}
-                  alt="Export layout and frame preview"
-                />
-              </div>
-            )}
-            <details className="backup-option">
-              <summary>Project backup</summary>
-              <p>
-                Includes your original photo, its metadata and editable
-                settings. Restore the .beti file from Home.
-              </p>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() => void backup()}
-              >
-                Download backup
-              </button>
-            </details>
-            <label>
-              File name
-              <input
-                value={filename}
-                onChange={(e) => {
-                  setCustomFilename(true);
-                  setFilename(e.target.value);
-                }}
-              />
-            </label>
-            <label>
-              Format
-              <select
-                value={format}
-                onChange={(e) => setFormat(e.target.value)}
-              >
-                <option value="image/jpeg">JPEG</option>
-                <option value="image/png">PNG</option>
-                <option value="image/webp">WebP</option>
-              </select>
-            </label>
-            <label>
-              Long edge
-              <select value={size} onChange={(e) => setSize(e.target.value)}>
-                <option value="1080">1080 px</option>
-                <option value="2048">2048 px</option>
-                <option value="original">Original resolution</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            {size === "custom" && (
-              <label>
-                Long edge (px)
-                <input
-                  type="number"
-                  min="1"
-                  max="10000"
-                  value={longEdge || ""}
-                  onChange={(e) => setLongEdge(Number(e.target.value))}
-                />
-              </label>
-            )}
-            {format !== "image/png" && (
-              <label>
-                Quality: {quality}%
-                <input
-                  type="range"
-                  min="50"
-                  max="100"
-                  value={quality}
-                  onChange={(e) => setQuality(Number(e.target.value))}
-                />
-              </label>
-            )}
-            <label>
-              Layout &amp; social template
-              <select
-                aria-label="Social frame & border"
-                value={frameStyle}
-                onChange={(e) => {
-                  const nextStyle = e.target.value as FrameStyle;
-                  setFrameStyle(nextStyle);
-                  if (nextStyle === "marketplace-1x1") setMatteColor("white");
-                }}
-              >
-                <option value="none">None (exact photo)</option>
-                <option value="polaroid-4x5">
-                  Polaroid 4:5 caption card
-                </option>
-                <option value="marketplace-1x1">
-                  Marketplace 1:1 catalog square
-                </option>
-                <option value="social-4x5">Instagram 4:5 portrait matte</option>
-                <option value="social-1x1">Square 1:1 gallery matte</option>
-                <option value="story-blur-9x16">
-                  Story 9:16 blurred photo backdrop
-                </option>
-                <option value="social-9x16">Story 9:16 solid matte</option>
-                <option value="border-4">Thin border (4%)</option>
-                <option value="border-8">Gallery matte (8%)</option>
-              </select>
-            </label>
-            {frameStyle !== "none" && frameStyle !== "story-blur-9x16" && (
-              <div className="export-matte-tones">
-                <span>Matte color</span>
-                <div className="color-tabs" role="group" aria-label="Matte color">
-                  {(
-                    [
-                      ["white", "White"],
-                      ["linen", "Salt Linen"],
-                      ["charcoal", "Charcoal"],
-                    ] as [MatteColor, string][]
-                  ).map(([c, title]) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-pressed={matteColor === c}
-                      onClick={() => setMatteColor(c)}
-                    >
-                      {title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {hasBrandContent(brandKit) && (
-              <label className="export-brand-toggle">
-                <input
-                  type="checkbox"
-                  checked={applyBrand}
-                  onChange={(e) => setApplyBrand(e.target.checked)}
-                />
-                <span>
-                  Include Brand Kit watermark
-                  {brandKit.text.trim() ? ` (${brandKit.text.trim()})` : ""}
-                </span>
-              </label>
-            )}
-            <p role="status">
-              {invalid
-                ? "Choose a whole number from 1 to 10,000 px, up to 24 MP."
-                : output &&
-                  output.width +
-                    " × " +
-                    output.height +
-                    " px" +
-                    (estimatedBytes
-                      ? " · ~" +
-                        (estimatedBytes < 1024 * 1024
-                          ? Math.max(1, Math.round(estimatedBytes / 1024)) + " KB"
-                          : (estimatedBytes / (1024 * 1024)).toFixed(1) + " MB")
-                      : "")}{" "}
-              {crop &&
+        <ExportDialog
+          exportPreviewUrl={exportPreviewUrl}
+          filename={filename}
+          format={format}
+          size={size}
+          longEdge={longEdge}
+          quality={quality}
+          frameStyle={frameStyle}
+          matteColor={matteColor}
+          brandKit={brandKit}
+          applyBrand={applyBrand}
+          invalid={invalid}
+          output={output}
+          estimatedBytes={estimatedBytes}
+          enlarged={Boolean(
+            crop &&
               size === "custom" &&
-              longEdge > Math.max(crop.width, crop.height)
-                ? "Enlarged from source."
-                : ""}
-            </p>
-            <div className="export-actions">
-              <button
-                className="button"
-                onClick={() => setExportOpen(false)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              {canShareFiles && (
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => void sharePhoto()}
-                  disabled={busy || invalid}
-                >
-                  <Share2 size={15} aria-hidden="true" /> Share
-                </button>
-              )}
-              <button
-                className="button primary"
-                onClick={() => void exportPhoto()}
-                disabled={busy || invalid}
-              >
-                {busy ? "Exporting…" : "Download"}
-              </button>
-            </div>
-          </div>
-        </dialog>
+              longEdge > Math.max(crop.width, crop.height),
+          )}
+          busy={busy}
+          progressLabel={exportProgress}
+          canShareFiles={canShareFiles}
+          onClose={() => setExportOpen(false)}
+          onCancelExport={cancelExport}
+          onBackup={() => void backup()}
+          onFilenameChange={(v) => {
+            setCustomFilename(true);
+            setFilename(v);
+          }}
+          onFormatChange={setFormat}
+          onSizeChange={setSize}
+          onLongEdgeChange={setLongEdge}
+          onQualityChange={setQuality}
+          onFrameStyleChange={(nextStyle) => {
+            setFrameStyle(nextStyle);
+            if (nextStyle === "marketplace-1x1") setMatteColor("white");
+          }}
+          onMatteColorChange={setMatteColor}
+          onApplyBrandChange={setApplyBrand}
+          onShare={() => void sharePhoto()}
+          onDownload={() => void exportPhoto()}
+        />
       )}
     </div>
   );

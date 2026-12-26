@@ -67,11 +67,28 @@ export function cropDimensions(width: number, height: number, ratio: string) {
     h = w / r;
   return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h };
 }
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const clamp = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 const linear = (v: number) =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const srgb = (v: number) =>
   v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+
+const SRGB_TO_LINEAR = new Float32Array(256);
+for (let i = 0; i < 256; i++) SRGB_TO_LINEAR[i] = linear(i / 255);
+
+const SRGB_LUT_MAX = 8192;
+const LINEAR_TO_SRGB_U8 = new Uint8Array(SRGB_LUT_MAX + 1);
+for (let i = 0; i <= SRGB_LUT_MAX; i++) {
+  LINEAR_TO_SRGB_U8[i] = Math.round(clamp(srgb(i / SRGB_LUT_MAX)) * 255);
+}
+
+function toSrgbByte(v: number): number {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  if (v <= 0.0031308) return (12.92 * v * 255 + 0.5) | 0;
+  return LINEAR_TO_SRGB_U8[(v * SRGB_LUT_MAX + 0.5) | 0];
+}
+
 export function adjustPixels(
   data: Uint8ClampedArray,
   a: Adjustments,
@@ -82,48 +99,78 @@ export function adjustPixels(
   const transform = colorTransform(a);
   const grade = gradingTable(a);
   const exposure = Math.pow(2, a.exposure);
+  const brightTerm = (a.brightness / 100) * 0.18;
+  const shadowK = (a.shadows / 100) * 0.35;
+  const highK = (a.highlights / 100) * 0.35;
+  const whiteK = (a.whites / 100) * 0.25;
+  const blackK = (a.blacks / 100) * 0.2;
+  const hasTone = shadowK !== 0 || highK !== 0 || whiteK !== 0 || blackK !== 0;
+  const tempR = 1 + a.temperature / 300 + a.tint / 600;
+  const tempB = 1 - a.temperature / 300 + a.tint / 600;
+  const tempG = 1 - a.tint / 300;
+  const satBase = 1 + a.saturation / 100;
+  const vibK = (a.vibrance / 100) * 0.75;
+  const hasSat = a.saturation !== 0 || a.vibrance !== 0;
+
   for (let i = 0; i < data.length; i += 4) {
-    let r = linear(data[i] / 255),
-      g = linear(data[i + 1] / 255),
-      b = linear(data[i + 2] / 255);
-    r *= exposure;
-    g *= exposure;
-    b *= exposure;
-    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const tone =
-      (a.brightness / 100) * 0.18 +
-      (a.shadows / 100) * Math.pow(1 - clamp(lum), 2) * 0.35 +
-      (a.highlights / 100) * Math.pow(clamp(lum), 2) * 0.35 +
-      (a.whites / 100) * Math.pow(clamp(lum), 4) * 0.25 +
-      (a.blacks / 100) * Math.pow(1 - clamp(lum), 4) * 0.2;
+    let r = SRGB_TO_LINEAR[data[i]] * exposure;
+    let g = SRGB_TO_LINEAR[data[i + 1]] * exposure;
+    let b = SRGB_TO_LINEAR[data[i + 2]] * exposure;
+
+    let tone = brightTerm;
+    if (hasTone) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const cl = lum <= 0 ? 0 : lum >= 1 ? 1 : lum;
+      const inv = 1 - cl;
+      const cl2 = cl * cl;
+      const inv2 = inv * inv;
+      tone +=
+        shadowK * inv2 +
+        highK * cl2 +
+        whiteK * (cl2 * cl2) +
+        blackK * (inv2 * inv2);
+    }
+
     r = (r + tone - 0.18) * contrast + 0.18;
     g = (g + tone - 0.18) * contrast + 0.18;
     b = (b + tone - 0.18) * contrast + 0.18;
-    r *= 1 + a.temperature / 300 + a.tint / 600;
-    b *= 1 - a.temperature / 300 + a.tint / 600;
-    g *= 1 - a.tint / 300;
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const max = Math.max(r, g, b),
-      min = Math.min(r, g, b);
-    const chroma = max - min;
-    const sat = Math.max(
-      0,
-      1 + a.saturation / 100 + (a.vibrance / 100) * (1 - clamp(chroma)) * 0.75,
-    );
-    r = lum + (r - lum) * sat;
-    g = lum + (g - lum) * sat;
-    b = lum + (b - lum) * sat;
-    data[i] = Math.round(clamp(srgb(Math.max(0, r))) * 255);
-    data[i + 1] = Math.round(clamp(srgb(Math.max(0, g))) * 255);
-    data[i + 2] = Math.round(clamp(srgb(Math.max(0, b))) * 255);
-    transform?.(data, i);
+
+    r *= tempR;
+    b *= tempB;
+    g *= tempG;
+
+    if (hasSat) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const max = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const min = r < g ? (r < b ? r : b) : g < b ? g : b;
+      const chroma = max - min;
+      const clChroma = chroma <= 0 ? 0 : chroma >= 1 ? 1 : chroma;
+      const sat = satBase + vibK * (1 - clChroma);
+      if (sat <= 0) {
+        r = lum;
+        g = lum;
+        b = lum;
+      } else {
+        r = lum + (r - lum) * sat;
+        g = lum + (g - lum) * sat;
+        b = lum + (b - lum) * sat;
+      }
+    }
+
+    data[i] = toSrgbByte(r);
+    data[i + 1] = toSrgbByte(g);
+    data[i + 2] = toSrgbByte(b);
+
+    if (transform) transform(data, i);
     if (grade) {
       const offset =
         3 *
         Math.round(
           data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722,
         );
-      for (let c = 0; c < 3; c++) data[i + c] += grade[offset + c];
+      data[i] += grade[offset];
+      data[i + 1] += grade[offset + 1];
+      data[i + 2] += grade[offset + 2];
     }
   }
   applyDetail(data, width, a);
