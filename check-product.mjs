@@ -133,6 +133,7 @@ try {
   ])
     await p.getByLabel(k, { exact: true }).fill(v);
   await p.getByText(/Background cleanup \(/).click();
+  await expect(p.getByLabel(/Clean near-white/)).not.toBeChecked();
   await p.getByLabel(/Clean near-white/).check();
   await click("Center X");
   await click("Center Y");
@@ -197,6 +198,10 @@ try {
   expect(stats.caption).toBeGreaterThan(100);
   await select().selectOption("tpl-product-detail");
   await expect(p.getByLabel("Overlay text")).toHaveCount(0);
+  const offset = p.getByLabel(/Horizontal offset/);
+  await offset.fill("6");
+  await click("Center X");
+  await expect(offset).toHaveValue("0");
   const detail = await inspect(await jpg());
   expect(detail.w).toBe(1200);
   expect(detail.external).toBe(0);
@@ -249,9 +254,12 @@ try {
     await click("Create ZIP (2)");
     const files = unzipSync(await dl("Download ZIP"));
     expect(Object.keys(files)).toHaveLength(2);
+    expect(Object.keys(files)).toEqual(["Tin.jpg", "Tin-2.jpg"]);
     const [a, b] = await Promise.all(Object.values(files).map(inspect));
     expect(a.w).toBe(template === id ? 2400 : 1200);
     expect(a.w).toBe(b.w);
+    expect(a.h).toBe(a.w);
+    expect(b.h).toBe(b.w);
     expect(a.roundness).toBeLessThan(6);
     expect(Math.abs(b.center[0] - 239)).toBeLessThan(4);
     if (template !== id) {

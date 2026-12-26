@@ -14,6 +14,11 @@ import {
 import { defaultBackgroundCleanup } from "./backgroundCleanup";
 
 afterEach(() => vi.unstubAllGlobals());
+it("keeps near-white cleanup opt-in for all built-in product layouts", () => {
+  expect(defaultBackgroundCleanup.enabled).toBe(false);
+  for (const template of builtins)
+    expect(template.cleanup?.enabled ?? defaultBackgroundCleanup.enabled).toBe(false);
+});
 it("prevents watermark even on duplicated detail with stale flags", () => {
   const detail = { ...builtins[1], id: "copy", includeBrandWatermark: true };
   expect(isDetail(detail)).toBe(true);

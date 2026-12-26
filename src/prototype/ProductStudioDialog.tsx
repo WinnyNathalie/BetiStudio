@@ -57,6 +57,7 @@ export function ProductStudioDialog({
     top: number;
   } | null>(null);
   const [notice, setNotice] = useState("");
+  const [textWarning, setTextWarning] = useState("");
   const [brandKits] = useState(loadBrandKits);
   const active = templates.find((t) => t.id === activeId) ?? templates[0];
 
@@ -147,6 +148,7 @@ export function ProductStudioDialog({
         const composed = renderProductTemplate(photo, active, {
           scale,
           showGuides,
+          onTextWarning: setTextWarning,
           brand: brandKit,
           logoImage,
         });
@@ -387,8 +389,9 @@ export function ProductStudioDialog({
                   </button>
                 </div>
                 <p>
-                  Check edges and highlights. Similar whites outside the
-                  protected center may change.
+                  Check metallic reflections, edges and shadows before export.
+                  Colors close to the background outside the protected center
+                  may change.
                 </p>
                 {cleanup.enabled && (
                   <>
@@ -616,6 +619,7 @@ export function ProductStudioDialog({
               Drag product
             </button>
           )}
+          {textWarning && <p role="alert">{textWarning}</p>}
           {notice && <p role="status">{notice}</p>}
           <div className="export-actions">
             <button type="button" className="button" onClick={onClose}>

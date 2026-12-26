@@ -223,6 +223,7 @@ export function renderProductTemplate(
   options?: {
     scale?: number;
     showGuides?: boolean;
+    onTextWarning?: (message: string) => void;
     brand?: BrandKitConfig | null;
     logoImage?: HTMLImageElement | ImageBitmap | null;
   },
@@ -285,6 +286,11 @@ export function renderProductTemplate(
 
   // Text overlays (FR-24)
   const fields = fieldsOf(template);
+  // Conservative preview bounds. Never move a layer or change export pixels
+  // to resolve an intentional overlap.
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  let overlaps = false;
+  let small = false;
   if (!clean)
     for (const layer of template.textLayers) {
       const text = layer.text.replace(
@@ -340,10 +346,20 @@ export function renderProductTemplate(
           Math.min(side - inset, (side * position) / 100 + shift * fitText),
         );
       };
-      ctx.translate(
-        axis(template.width, layer.xPct, bw, c * offset),
-        axis(template.height, layer.yPct, bh, s * offset),
-      );
+      const x = axis(template.width, layer.xPct, bw, c * offset);
+      const y = axis(template.height, layer.yPct, bh, s * offset);
+      if (options?.onTextWarning && layer.opacity > 0) {
+        const w = bw * fitText;
+        const h = bh * fitText;
+        overlaps ||= boxes.some(
+          (box) =>
+            Math.abs(box.x - x) * 2 < box.w + w &&
+            Math.abs(box.y - y) * 2 < box.h + h,
+        );
+        boxes.push({ x, y, w, h });
+        small ||= size * fitText * scale < 10;
+      }
+      ctx.translate(x, y);
       ctx.rotate(angle);
       ctx.scale(fitText, fitText);
       lines.forEach((line, i) =>
@@ -351,6 +367,13 @@ export function renderProductTemplate(
       );
       ctx.restore();
     }
+
+  options?.onTextWarning?.(
+    [
+      overlaps && "Text layers may overlap. Check their positions.",
+      small && "Text may be hard to read. Shorten it or adjust the size.",
+    ].filter(Boolean).join(" "),
+  );
 
   // Brand watermark
   if (
