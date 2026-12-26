@@ -86,3 +86,17 @@ These rows supersede earlier phase snapshots for the same IDs. Evidence refers t
 | FR-20 | LUT | Partial malformed input handling | Reject unsupported declarations and oversized file before reading | Verified | phase07, advanced, rendering | 3D cube 2–65, 8 MiB |
 | FR-21 | Point curves | Spline utility only | RGB and channel editor, ordered points, codec and worker | Verified | advanced, phase09d | Up to 32 points per channel |
 | FR-22 | Straighten | Complete | Retain numeric and slider controls | Verified | advanced, editor | ±45 degrees |
+
+## Phase 09E audit
+
+These rows supersede earlier phase snapshots for the same IDs. Evidence refers to local checks.
+
+| ID | Feature | Previous state and gap | Decision | Final state | Evidence | Limits |
+|---|---|---|---|---|---|---|
+| FR-23 | Product templates | Partial, no portable editor or Detail guard | Shared layout, presets, JSON, placement, fields and storage validation | Verified core | product, phase09e | Local templates autosave. Duplicate before repurposing a design |
+| FR-24 | Interactive text | Partial, fixed transforms | Select layer, drag, lock, reorder, duplicate, rotate, align, fit measured text | Verified core | product, phase09e | Very long text shrinks, local font |
+| FR-25 | Brand Kits | Partial, legacy synchronization and palette selection | Per-export selection, template association, rename, weight, quota compensation | Verified core | product, workspace, brand, phase06, phase09e | One default, opt out with default application checkbox |
+| FR-31 | Background cleanup | Partial, missing controls and persistence | Sample, target, feather, center protection, compare, reset and reuse | Verified core | phase06, product | Threshold, no segmentation |
+| FR-32 | Product alignment | Partial, offsets could crop | Uniform fit, bounded drag and offsets, margins, guides and centering | Verified | product | Uses source bounding box, no object detection |
+| FR-33 | Palette | Partial, first kit only | Update, remove, sample and apply active colors | Verified core | product, phase06, workspace | Preview clicks sample displayed pixels |
+| Batch templates | Variant ZIP | Missing | Shared composition, kit and per-photo field overrides | Verified | product, batch | ZIP only, JPEG, cancellation between items |

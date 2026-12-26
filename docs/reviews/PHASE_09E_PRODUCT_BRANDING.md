@@ -1,0 +1,13 @@
+# Product Studio and branding review
+
+The [feature audit](../FEATURE_MATRIX.md) records prior state and verification. Existing storage already migrates the legacy kit on read and workspace archives include local resources. No new database, migration or external font request is required. The legacy default is synchronized and restored on failure to write the collection. One profile remains designated as default for compatibility. Uncheck automatic application to clear default watermarking. Export, batch and product menus can use a different kit. Missing references resolve to the default. Template JSON carries the ID, not private logo data. Transfer a workspace to include logos.
+
+## Reproduction and evidence
+
+Use the [handoff](../PHASE_09E_HANDOFF.md) commands. check-product.mjs generates an 800 × 600 photo with a round gold or silver object and a transparent logo. It creates a second kit, makes it default, enables automatic watermarking, adds a color, imports the photo, creates a 2400 square Cover, adds three dynamic fields including long text, enables protected cleanup, drags and centers the product and exports a validated JSON copy. It checks actual JPEG dimensions and colored bounds, reloads the editor, backs up the workspace and reproduces the same JPEG in a separate profile. ZIP testing uses two identically named inputs, overrides the second product name and decodes both entries for both templates.
+
+Product Detail suppresses generated text and watermark in the compositor even if passed stale flags. No modification of physical markings is requested. A narrow or tall logo is handled by the existing aspect-preserving watermark routine, covered separately by check-brand.mjs. Template edits are local and shared, including field defaults and placement. Duplicate a template to retain a different permanent layout. Batch overrides apply only to the current queue. Select no preset for original product colors.
+
+## Limits
+
+Scale is constrained to the available area. Large legacy values fit rather than cropping edges. Text fits the rotated safe box and can become small. Check very long names and potential layer overlap visually. Select Drag text before dragging on the preview and return to Drag product to reposition the photo. Lock guards the layer's own editing controls. Cleanup is off by default, operates by distance in RGB and does not identify product boundaries. Near-white edges, natural shadows and reflections outside the protected ellipse may change. Use Show before cleanup and Reset. High resolution processing remains subject to browser memory and engine limits. No claim of verified real-world metallic color fidelity or physical device testing.
