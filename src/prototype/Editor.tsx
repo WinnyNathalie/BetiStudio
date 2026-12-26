@@ -459,6 +459,30 @@ export function Editor({
   }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.style.transform, panel]);
 
   useEffect(() => {
+    if (!splitOpen || !canvasBox) return;
+    const stageEl = canvas.current?.parentElement;
+    if (!stageEl) return;
+    const stageWidth = stageEl.clientWidth;
+    if (!stageWidth || !canvasBox.width) return;
+    const visLeft = Math.max(0, canvasBox.left);
+    const visRight = Math.min(stageWidth, canvasBox.left + canvasBox.width);
+    if (visRight - visLeft < 24) return;
+    const minPct = Math.max(
+      5,
+      ((visLeft - canvasBox.left) / canvasBox.width) * 100 + 3,
+    );
+    const maxPct = Math.min(
+      95,
+      ((visRight - canvasBox.left) / canvasBox.width) * 100 - 3,
+    );
+    if (minPct < maxPct) {
+      setSplitPos((prev) =>
+        prev < minPct ? minPct : prev > maxPct ? maxPct : prev,
+      );
+    }
+  }, [splitOpen, canvasBox]);
+
+  useEffect(() => {
     function isTextEntry(target: EventTarget | null) {
       if (!(target instanceof HTMLElement)) return false;
       if (target.isContentEditable) return true;

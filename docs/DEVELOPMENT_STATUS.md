@@ -1,0 +1,23 @@
+# BetiStudio Development Status
+
+Last updated: 2026-12-26
+
+## Branch Topology
+
+- `origin/main` (`241f680`): untouched production baseline.
+- `origin/fix/stability-phase-01` (`647415f`): PR #1 (reviewed, PASS WITH MINOR FINDINGS).
+- `origin/refactor/phase-02-export` (`f0ab0fe`): PR #2 (reviewed, PASS).
+- `development/betistudio-next`: dedicated integration branch starting from `f0ab0fe`.
+
+## Phase Status
+
+| Phase | Branch | Status | Notes |
+| --- | --- | --- | --- |
+| Phase 01 Review & Follow-up | `fix/phase-01-followup` | Complete | Independent reviews of PR #1 and PR #2 complete; hardened BUG-01 (UTF-8 byte limit, duplicate/built-in ID safety) and BUG-06 (zoomed/panned divider reachability) + 13 unit tests |
+| Phase 02 Architecture & Performance | `refactor/phase-02-performance` | In progress | Editor modularization, worker/LUT pipeline, interactive preview, benchmarks, cleanup |
+| Phase 03 Data Safety | `feature/phase-03-data-safety` | Pending | Folders, tags/favorites, recycle bin, bulk actions, workspace backup, storage manager, recovery, backup reminder, versions |
+| Phase 04 Editing Experience | `feature/phase-04-editing-experience` | Pending | History panel, snapshots, compare versions, fullscreen, selective copy/paste, 100% zoom, wheel adjust, disable groups, recent presets, custom shortcuts |
+| Phase 05 Batch & Export | `feature/phase-05-batch-export` | Pending | Batch watermark, batch framing, multi-size ZIP export, target file size, smart naming |
+| Phase 06 Product & Branding | `feature/phase-06-product-branding` | Pending | Template builder, text overlay, multi brand kits, background cleanup, alignment, brand palette |
+| Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | Pending | Noise reduction, heal, clone, perspective, color/luma masks, mask mgmt, RGB histogram, color picker, LUT, custom curve points, fine rotation |
+| Phase 08 Local AI | `feature/phase-08-local-ai` | Pending | Feasibility review and opt-in local capabilities |

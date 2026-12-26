@@ -116,8 +116,11 @@ export function serializePresetBundle(
   return json;
 }
 
+const MAX_PRESET_BUNDLE_BYTES = 8 * 1024 * 1024;
+const utf8Encoder = new TextEncoder();
+
 export function parsePresetBundle(input: string): PresetBundle {
-  if (input.length > 8 * 1024 * 1024)
+  if (utf8Encoder.encode(input).byteLength > MAX_PRESET_BUNDLE_BYTES)
     throw Error("Preset backup file exceeds 8 MB.");
   let obj: unknown;
   try {
@@ -133,15 +136,24 @@ export function parsePresetBundle(input: string): PresetBundle {
   if (!Array.isArray(rec.looks) || !Array.isArray(rec.favorites))
     throw Error("Preset backup is missing looks or favorites list.");
 
-
+  const seenIds = new Set<string>();
+  const remappedIds = new Map<string, string>();
   const validatedLooks: Look[] = rec.looks.map((entry, idx) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       throw Error(`Invalid preset at position ${idx + 1}.`);
     const item = entry as Record<string, unknown>;
-    const id =
+    const rawId =
       typeof item.id === "string" && item.id.trim() && item.id.length <= 120
         ? item.id.trim()
         : crypto.getRandomValues(new Uint32Array(4)).join("-");
+    let id = rawId.startsWith("built-") ? `custom-${rawId.slice(6)}` : rawId;
+    if (seenIds.has(id)) {
+      let suffix = 2;
+      while (seenIds.has(`${id}-${suffix}`)) suffix++;
+      id = `${id}-${suffix}`;
+    }
+    seenIds.add(id);
+    if (rawId !== id && !remappedIds.has(rawId)) remappedIds.set(rawId, id);
     const parsed = parseRecipe(
       JSON.stringify({
         schemaVersion: 1,
@@ -159,8 +171,15 @@ export function parsePresetBundle(input: string): PresetBundle {
     };
   });
 
-  const favorites = rec.favorites.filter(
-    (f): f is string => typeof f === "string" && f.length > 0 && f.length <= 120,
+  const favorites = Array.from(
+    new Set(
+      rec.favorites
+        .filter(
+          (f): f is string =>
+            typeof f === "string" && f.length > 0 && f.length <= 120,
+        )
+        .map((f) => remappedIds.get(f) ?? f),
+    ),
   );
 
   return {

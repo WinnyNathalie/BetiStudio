@@ -22,3 +22,14 @@ it("accepts exactly 24 MP without a frame", () => {
 it("keeps the source dimensions for larger non-custom presets", () => {
   expect(exportPlan(photo, "2048", 0, "none").output).toEqual(photo);
 });
+it("rejects very wide panoramas and very tall portraits above 10,000 px", () => {
+  expect(exportPlan({ width: 12000, height: 1000 }, "original", 0, "none").invalid).toBe(true);
+  expect(exportPlan({ width: 1000, height: 12000 }, "original", 0, "none").invalid).toBe(true);
+});
+it("rejects empty, negative, zero, fractional, and NaN custom dimensions", () => {
+  expect(exportPlan(photo, "custom", 0, "none").invalid).toBe(true);
+  expect(exportPlan(photo, "custom", -500, "none").invalid).toBe(true);
+  expect(exportPlan(photo, "custom", 1234.5, "none").invalid).toBe(true);
+  expect(exportPlan(photo, "custom", Number.NaN, "none").invalid).toBe(true);
+});
+
