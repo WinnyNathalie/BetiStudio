@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { Layers2, Trash2, Upload, X } from "lucide-react";
+import { Copy, Layers2, Plus, Trash2, Upload, X } from "lucide-react";
 import {
   composeExportCanvas,
   defaultBrandKit,
   hasBrandContent,
-  loadBrandKit,
-  saveBrandKit,
   type BrandKitConfig,
   type BrandPosition,
   type BrandScale,
 } from "../brand";
+import {
+  createBrandKitProfile,
+  duplicateBrandKitProfile,
+  loadBrandKits,
+  normalizeHex,
+  saveBrandKits,
+  type BrandKitProfile,
+} from "../brandKits";
 import { initialEdit, render } from "../engine";
 
 async function resizeLogoToDataUrl(file: File): Promise<string> {
@@ -76,7 +82,30 @@ export function BrandKitDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
-  const [config, setConfig] = useState<BrandKitConfig>(() => loadBrandKit());
+  const [kits, setKits] = useState<BrandKitProfile[]>(() => loadBrandKits());
+  const [activeId, setActiveId] = useState<string>(
+    () => kits.find((k) => k.isDefault)?.id ?? kits[0]?.id ?? "kit-default",
+  );
+  const [newColorName, setNewColorName] = useState("");
+  const [newColorHex, setNewColorHex] = useState("#243B55");
+  const activeKit = kits.find((k) => k.id === activeId) ?? kits[0];
+  const config: BrandKitConfig = activeKit ?? defaultBrandKit;
+  function setConfig(
+    nextOrUpdater:
+      | BrandKitConfig
+      | ((prev: BrandKitConfig) => BrandKitConfig),
+  ) {
+    setKits((prev) =>
+      prev.map((k) => {
+        if (k.id !== activeKit.id) return k;
+        const updated =
+          typeof nextOrUpdater === "function"
+            ? nextOrUpdater(k)
+            : nextOrUpdater;
+        return { ...k, ...updated };
+      }),
+    );
+  }
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const logoImage = useLogoImage(config.logoDataUrl);
@@ -105,11 +134,13 @@ export function BrandKitDialog({
     target.getContext("2d")?.drawImage(composed, 0, 0);
   }, [sampleImage, config, logoImage]);
 
-  function commitSave(next = config) {
+  function commitSave(nextKits = kits) {
     setError("");
     try {
-      saveBrandKit(next);
-      onSaved?.(next);
+      saveBrandKits(nextKits);
+      const currentDefault =
+        nextKits.find((k) => k.isDefault) ?? nextKits[0] ?? defaultBrandKit;
+      onSaved?.(currentDefault);
       setMessage("Brand Kit saved locally.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save Brand Kit.");
@@ -136,9 +167,152 @@ export function BrandKitDialog({
       <div className="look-columns">
         <section>
           <p className="brand-intro">
-            Configure a non-destructive signature or logo watermark for photo
+            Configure reusable brand kits, watermarks, and color palettes for
             exports. Originals and project edits stay untouched.
           </p>
+          <div className="org-toolbar" aria-label="Brand Kit profiles">
+            <select
+              aria-label="Active Brand Kit"
+              value={activeKit.id}
+              onChange={(e) => {
+                setMessage("");
+                setActiveId(e.target.value);
+              }}
+            >
+              {kits.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                  {k.isDefault ? " (Default)" : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="org-chip"
+              onClick={() => {
+                const name = window.prompt("New Brand Kit name:");
+                if (!name?.trim()) return;
+                const created = createBrandKitProfile(name);
+                setKits((prev) => [...prev, created]);
+                setActiveId(created.id);
+              }}
+            >
+              <Plus size={13} aria-hidden="true" /> New
+            </button>
+            <button
+              type="button"
+              className="org-chip"
+              onClick={() => {
+                const dup = duplicateBrandKitProfile(activeKit);
+                setKits((prev) => [...prev, dup]);
+                setActiveId(dup.id);
+              }}
+            >
+              <Copy size={13} aria-hidden="true" /> Duplicate
+            </button>
+            {!activeKit.isDefault && (
+              <button
+                type="button"
+                className="org-chip"
+                onClick={() =>
+                  setKits((prev) =>
+                    prev.map((k) => ({ ...k, isDefault: k.id === activeKit.id })),
+                  )
+                }
+              >
+                Set default
+              </button>
+            )}
+            {kits.length > 1 && (
+              <button
+                type="button"
+                className="org-chip"
+                onClick={() => {
+                  const remaining = kits.filter((k) => k.id !== activeKit.id);
+                  setKits(remaining);
+                  setActiveId(remaining[0].id);
+                }}
+              >
+                Delete
+              </button>
+            )}
+          </div>
+          <details className="backup-option" style={{ marginBottom: 10 }}>
+            <summary>Brand color palette ({activeKit.palette.length})</summary>
+            <div className="org-toolbar" style={{ marginTop: 8 }}>
+              {activeKit.palette.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="org-chip"
+                  title={`Copy ${c.hex}`}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(c.hex).catch(() => {});
+                    setMessage(`Copied ${c.name} (${c.hex})`);
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: 99,
+                      background: c.hex,
+                      border: "1px solid #999",
+                    }}
+                  />
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            <div className="org-toolbar">
+              <input
+                type="text"
+                placeholder="Color name"
+                value={newColorName}
+                onChange={(e) => setNewColorName(e.target.value)}
+                style={{ width: 110 }}
+              />
+              <input
+                type="text"
+                placeholder="#243B55"
+                value={newColorHex}
+                onChange={(e) => setNewColorHex(e.target.value)}
+                style={{ width: 90 }}
+              />
+              <button
+                type="button"
+                className="org-chip"
+                onClick={() => {
+                  const hex = normalizeHex(newColorHex);
+                  if (!hex) {
+                    setError("Enter a valid HEX color like #243B55.");
+                    return;
+                  }
+                  setError("");
+                  setKits((prev) =>
+                    prev.map((k) =>
+                      k.id === activeKit.id
+                        ? {
+                            ...k,
+                            palette: [
+                              ...k.palette,
+                              {
+                                id: "col-" + Date.now(),
+                                name: newColorName.trim() || hex,
+                                hex,
+                              },
+                            ],
+                          }
+                        : k,
+                    ),
+                  );
+                  setNewColorName("");
+                }}
+              >
+                Add color
+              </button>
+            </div>
+          </details>
           <label>
             Signature or studio text
             <input
@@ -292,7 +466,7 @@ export function BrandKitDialog({
             <button
               type="button"
               className="primary button"
-              onClick={() => commitSave(config)}
+              onClick={() => commitSave(kits)}
             >
               Save Brand Kit
             </button>
@@ -300,9 +474,11 @@ export function BrandKitDialog({
               <button
                 type="button"
                 onClick={() => {
-                  const cleared = { ...defaultBrandKit };
-                  setConfig(cleared);
-                  commitSave(cleared);
+                  const nextKits = kits.map((k) =>
+                    k.id === activeKit.id ? { ...k, ...defaultBrandKit } : k,
+                  );
+                  setKits(nextKits);
+                  commitSave(nextKits);
                 }}
               >
                 Clear Brand Kit

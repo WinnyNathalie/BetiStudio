@@ -18,6 +18,6 @@ Last updated: 2026-12-26
 | Phase 03 Data Safety | `feature/phase-03-data-safety` | Complete | Dexie v3 migration, folders, tags/favorites, recycle bin, bulk actions, `.betiworkspace` backup with CRC32, storage manager, crash recovery drafts, backup reminders, version checkpoints |
 | Phase 04 Editing Experience | `feature/phase-04-editing-experience` | Complete | History panel, snapshots, snapshot compare, fullscreen, selective copy/paste, 1:1 pixel zoom, focused wheel adjust, group bypass, recent presets, custom shortcuts |
 | Phase 05 Batch & Export | `feature/phase-05-batch-export` | Complete | Batch watermark, batch framing, multi-size ZIP profiles, adaptive target file size, smart file naming tokens |
-| Phase 06 Product & Branding | `feature/phase-06-product-branding` | In progress | Template builder, text overlay, multi brand kits, background cleanup, alignment, brand palette |
-| Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | Pending | Noise reduction, heal, clone, perspective, color/luma masks, mask mgmt, RGB histogram, color picker, LUT, custom curve points, fine rotation |
+| Phase 06 Product & Branding | `feature/phase-06-product-branding` | Complete | Product template studio, text overlays, multiple Brand Kits with legacy migration, threshold background cleanup, alignment guides, brand color palette |
+| Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | In progress | Noise reduction, heal, clone, perspective, color/luma masks, mask mgmt, RGB histogram, color picker, LUT, custom curve points, fine rotation |
 | Phase 08 Local AI | `feature/phase-08-local-ai` | Pending | Feasibility review and opt-in local capabilities |

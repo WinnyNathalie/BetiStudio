@@ -36,6 +36,7 @@ import { curveKeys, hslKeys } from "../color";
 import { downloadBackup } from "../backup";
 import { Looks } from "./Looks";
 import { HelpDialog } from "./HelpDialog";
+import { ProductStudioDialog } from "./ProductStudioDialog";
 import { useLogoImage } from "./BrandKitDialog";
 import { analyzeBitmapAutoTone } from "../autotone";
 import { sampleBitmapNeutral } from "../whitebalance";
@@ -201,6 +202,7 @@ export function Editor({
     [targetSizeKB, setTargetSizeKB] = useState<number>(0),
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
+    [productStudioOpen, setProductStudioOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
     [historyOpen, setHistoryOpen] = useState(false),
     [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
@@ -1874,6 +1876,13 @@ export function Editor({
                   Checkpoints
                 </button>
               </div>
+              <button
+                type="button"
+                disabled={!bitmap}
+                onClick={() => setProductStudioOpen(true)}
+              >
+                Product Template Studio
+              </button>
               <button onClick={() => commit(initialEdit())}>
                 Reset all edits
               </button>
@@ -1901,6 +1910,14 @@ export function Editor({
         {lookTools}
       </nav>
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {productStudioOpen && bitmap && (
+        <ProductStudioDialog
+          bitmap={bitmap}
+          edit={effectiveEdit}
+          projectName={name}
+          onClose={() => setProductStudioOpen(false)}
+        />
+      )}
       {historyOpen && (
         <HistorySnapshotsDialog
           projectId={session.project.id}

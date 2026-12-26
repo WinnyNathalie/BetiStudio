@@ -30,11 +30,11 @@ Last updated: 2026-12-26
 | FR-28 | Multi-Size Export | Phase 05 | Complete | `feature/phase-05-batch-export` |
 | FR-29 | Target File Size | Phase 05 | Complete | `feature/phase-05-batch-export` |
 | FR-30 | Smart File Naming | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-23 | Product Template Builder | Phase 06 | Pending | `feature/phase-06-product-branding` |
-| FR-24 | Text Overlay | Phase 06 | Pending | `feature/phase-06-product-branding` |
-| FR-25 | Multiple Brand Kits | Phase 06 | Pending | `feature/phase-06-product-branding` |
-| FR-31 | Background Cleanup | Phase 06 | Pending | `feature/phase-06-product-branding` |
-| FR-32 | Product Alignment | Phase 06 | Pending | `feature/phase-06-product-branding` |
-| FR-33 | Brand Color Palette | Phase 06 | Pending | `feature/phase-06-product-branding` |
+| FR-23 | Product Template Builder | Phase 06 | Complete | `feature/phase-06-product-branding` |
+| FR-24 | Text Overlay | Phase 06 | Complete | `feature/phase-06-product-branding` |
+| FR-25 | Multiple Brand Kits | Phase 06 | Complete | `feature/phase-06-product-branding` |
+| FR-31 | Background Cleanup | Phase 06 | Complete | `feature/phase-06-product-branding` |
+| FR-32 | Product Alignment | Phase 06 | Complete | `feature/phase-06-product-branding` |
+| FR-33 | Brand Color Palette | Phase 06 | Complete | `feature/phase-06-product-branding` |
 | FR-11..22 | Advanced Editing Tools | Phase 07 | Pending | `feature/phase-07-advanced-editing` |
 | AI-01..06 | Local AI Feasibility & Opt-In Tools | Phase 08 | Pending | `feature/phase-08-local-ai` |
