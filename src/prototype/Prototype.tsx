@@ -123,7 +123,8 @@ function deferred<P extends object>(load: () => Promise<ComponentType<P>>) {
   }
   return create();
 }
-const Editor = deferred(() => import("./Editor").then(m => m.Editor));
+const loadEditor = () => import("./Editor").then(m => m.Editor);
+const Editor = deferred(loadEditor);
 const Batch = deferred(() => import("./Batch").then(m => m.Batch));
 
 function HomeView({
@@ -1119,6 +1120,8 @@ export function Prototype() {
     setBusy(true);
     setError("");
     try {
+      // Overlap the lazy chunk with photo preparation only after an open request.
+      void loadEditor().catch(() => {}); // The deferred component handles errors.
       let next: Session;
       if (file || id === "sample") {
         const base = initialEdit();

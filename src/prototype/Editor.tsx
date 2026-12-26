@@ -385,18 +385,36 @@ export function Editor({
     [edit, disabledGroups],
   );
 
+  // Sample the newest drag value between worker jobs. Cancelling on every
+  // pointer event can starve the preview until the pointer stops moving.
+  const latestDrag = useRef(effectiveEdit);
+  const scheduleDrag = useRef<(() => void) | null>(null);
+  const settledEdit = interacting ? null : effectiveEdit;
+  useLayoutEffect(() => {
+    latestDrag.current = effectiveEdit;
+    if (interacting) scheduleDrag.current?.();
+  }, [effectiveEdit, interacting]);
+
   useLayoutEffect(() => {
     if (!bitmap || !canvas.current) return;
     let alive = true;
     const previewMaxSide = interacting ? 720 : pixelZoom ? Infinity : 1200;
-    const id = requestAnimationFrame(async () => {
+    let busy = false;
+    let id = 0;
+    const schedule = () => {
+      if (busy || !alive) return;
+      busy = true;
+      id = requestAnimationFrame(draw);
+    };
+    const draw = async () => {
+      const frameEdit = settledEdit ?? latestDrag.current;
       try {
         let overlay: HTMLCanvasElement | undefined;
         let nextMatrix: DOMMatrix | undefined;
         const pending = renderPreview(
           renderer,
           bitmap,
-          effectiveEdit,
+          frameEdit,
           previewMaxSide,
           showingOriginal,
           (pixels) => {
@@ -421,7 +439,7 @@ export function Editor({
         if (splitOpen && !showingOriginal) {
           const orig = compareSnapshot
             ? render(bitmap, compareSnapshot.edit, previewMaxSide, false)
-            : render(bitmap, effectiveEdit, previewMaxSide, true);
+            : render(bitmap, frameEdit, previewMaxSide, true);
           const splitX = Math.round((out.width * splitPos) / 100);
           ctx.save();
           ctx.beginPath();
@@ -462,10 +480,16 @@ export function Editor({
         }
       } catch {
         if (alive) setError("Could not render the photo. Try a smaller image.");
+      } finally {
+        busy = false;
+        if (interacting && frameEdit !== latestDrag.current) schedule();
       }
-    });
+    };
+    if (interacting) scheduleDrag.current = schedule;
+    schedule();
     return () => {
       alive = false;
+      scheduleDrag.current = null;
       cancelAnimationFrame(id);
       renderer.cancel();
       clean.current = null;
@@ -473,7 +497,8 @@ export function Editor({
   }, [
     renderer,
     bitmap,
-    effectiveEdit,
+    settledEdit,
+    disabledGroups,
     interacting,
     pixelZoom,
     compareSnapshot,
@@ -711,7 +736,7 @@ export function Editor({
   });
 
   useEffect(() => {
-    if (!bitmap || showingOriginal || edit === session.project.edit) return;
+    if (!bitmap || interacting || showingOriginal || edit === session.project.edit) return;
     let alive = true;
     const timer = setTimeout(async () => {
       const pending = clean.current;
