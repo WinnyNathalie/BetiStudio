@@ -2,39 +2,50 @@
 
 Last updated: 2026-12-26
 
-| ID | Feature | Phase | Status | Branch / Notes |
-| --- | --- | --- | --- | --- |
-| BUG-01..06 | Phase 01 Stability Fixes & Follow-up | Phase 01 | Complete | `origin/fix/stability-phase-01` + `fix/phase-01-followup` |
-| P02-1..6 | Architecture, Modularization, LUT/Worker Perf, Benchmarks, Cleanup | Phase 02 | Complete | `origin/refactor/phase-02-export` + `refactor/phase-02-performance` |
-| FR-34 | Project Folders | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-35 | Tags and Favorites | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-36 | Recycle Bin | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-37 | Bulk Project Management | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-39 | Storage Manager | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-40 | Automatic Recovery | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-41 | Backup Reminder | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-42 | Project Version History | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-01 | History Panel | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-02 | Snapshots | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-03 | Compare Versions | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-04 | Fullscreen Editing | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-05 | Selective Copy and Paste | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-06 | True 100% Zoom | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-07 | Mouse Wheel Adjustment | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-08 | Temporary Disable Adjustment | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-09 | Recent Presets | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-10 | Custom Keyboard Shortcuts | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-26 | Batch Watermark | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-27 | Batch Social Framing | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-28 | Multi-Size Export | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-29 | Target File Size | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-30 | Smart File Naming | Phase 05 | Complete | `feature/phase-05-batch-export` |
-| FR-23 | Product Template Builder | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-24 | Text Overlay | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-25 | Multiple Brand Kits | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-31 | Background Cleanup | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-32 | Product Alignment | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-33 | Brand Color Palette | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-11..22 | Advanced Editing Tools (Noise Reduction, Heal/Clone, Perspective, Color/Luma Masks, RGB Histogram, Color Picker, .cube LUT, Custom Curve, Fine Rotation) | Phase 07 | Complete | `feature/phase-07-advanced-editing` |
-| AI-01..06 | Local AI Feasibility & Opt-In Tools | Phase 08 | Pending | `feature/phase-08-local-ai` |
+| Requirement ID | Feature Name | Phase | Status | Relevant Source Files | Automated Test Coverage | Known Limitations | Related Commit / Branch |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BUG-01..06 | Stability Fixes & Follow-up Hardening | Phase 01 | VERIFIED | `src/prefs.ts`, `src/brand.ts`, `src/projects.ts`, `src/prototype/Editor.tsx` | `src/prefs.test.ts`, `src/brand.test.ts`, `src/exportPlan.test.ts`, `check-stability.mjs` | Single-kit logo still in `localStorage` for legacy compat | `647415f` / `0e6869f` (`fix/phase-01-followup`) |
+| P02-1..6 | Architecture, Modularization, LUT/Worker Perf, Benchmarks, Cleanup | Phase 02 | VERIFIED | `src/engine.ts`, `src/exportPlan.ts`, `src/renderWorker.ts`, `src/renderClient.ts`, `src/prototype/editor/*` | `src/exportPlan.test.ts`, `src/renderClient.test.ts`, `scripts/bench-phase02.mjs`, `check-editor.mjs` | Preview rendering runs sync on main thread using fast LUTs; worker client available for async offload | `f0ab0fe` / `8b0ae5c` (`refactor/phase-02-performance`) |
+| FR-34 | Project Folders | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs`, `npm test` | Single-level folders (no nested subfolders) | `803742d` (`feature/phase-03-data-safety`) |
+| FR-35 | Tags and Project Favorites | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs`, `npm test` | Up to 20 tags per project | `803742d` (`feature/phase-03-data-safety`) |
+| FR-36 | Recycle Bin (Soft Delete) | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs`, `check-backup.mjs` | Manual empty only (no auto-purge by design) | `803742d` (`feature/phase-03-data-safety`) |
+| FR-37 | Bulk Project Management | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs` | Bulk `.beti` backup triggers sequential downloads | `803742d` (`feature/phase-03-data-safety`) |
+| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | VERIFIED | `src/workspaceBackup.ts`, `src/prototype/SettingsDialog.tsx` | `src/phase03.test.ts`, `check-backup.mjs` | In-memory ZIP assembly via `fflate`; very large workspaces constrained by browser RAM | `803742d` (`feature/phase-03-data-safety`) |
+| FR-39 | Storage Manager | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/SettingsDialog.tsx` | `npm test`, `check-stability.mjs` | Browser quota estimates depend on `navigator.storage.estimate()` | `803742d` (`feature/phase-03-data-safety`) |
+| FR-40 | Automatic Crash Recovery | Phase 03 | VERIFIED | `src/recovery.ts`, `src/prototype/useAutosave.ts`, `src/prototype/Editor.tsx` | `src/phase03.test.ts` | Best-effort `localStorage` draft subject to browser quota | `803742d` (`feature/phase-03-data-safety`) |
+| FR-41 | Backup Reminder | Phase 03 | VERIFIED | `src/prefs.ts`, `src/prototype/Prototype.tsx`, `src/prototype/SettingsDialog.tsx` | `src/phase03.test.ts` | Tracks backup file generation, cannot verify external storage | `803742d` (`feature/phase-03-data-safety`) |
+| FR-42 | Project Version History | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/editor/VersionsDialog.tsx` | `npm test` | Retention capped at 20 checkpoints per project | `803742d` (`feature/phase-03-data-safety`) |
+| FR-01 | History Panel | Phase 04 | VERIFIED | `src/prototype/editor/useEditorHistory.ts`, `src/prototype/editor/HistorySnapshotsDialog.tsx` | `check-editor.mjs`, `check-color.mjs` | Session-scoped undo stack (up to 50 steps) | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-02 | Snapshots | Phase 04 | VERIFIED | `src/projects.ts`, `src/prototype/editor/HistorySnapshotsDialog.tsx` | `npm test` | References original without duplicating Blob | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-03 | Compare Versions | Phase 04 | VERIFIED | `src/prototype/Editor.tsx`, `src/prototype/editor/HistorySnapshotsDialog.tsx` | `check-stability.mjs` | Split comparison between current and original or any saved snapshot | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-04 | Fullscreen Editing | Phase 04 | VERIFIED | `src/prototype/Editor.tsx` | `npm test` | Falls back to panel-collapse distraction-free mode if Fullscreen API unavailable | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-05 | Selective Copy and Paste | Phase 04 | VERIFIED | `src/selectiveCopy.ts`, `src/prototype/editor/SelectiveCopyDialog.tsx` | `src/phase04.test.ts` | Mask coordinates copied as-is without cross-aspect remap | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-06 | True 100% Zoom (`1:1`) | Phase 04 | VERIFIED | `src/prototype/Editor.tsx` | `check-stability.mjs` | Capped at 4,000 px preview side for memory safety | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-07 | Mouse Wheel Adjustment | Phase 04 | VERIFIED | `src/prototype/Editor.tsx` | `npm test` | Active only on focused range inputs | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-08 | Temporary Disable Adjustment Groups | Phase 04 | VERIFIED | `src/adjustmentGroups.ts`, `src/prototype/Editor.tsx` | `src/phase04.test.ts` | Session bypass state; underlying values preserved | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-09 | Recent Presets | Phase 04 | VERIFIED | `src/recentPresets.ts`, `src/prototype/Looks.tsx` | `src/phase04.test.ts` | Stores up to 8 most recent preset IDs | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-10 | Custom Keyboard Shortcuts | Phase 04 | VERIFIED | `src/shortcuts.ts`, `src/prototype/HelpDialog.tsx`, `src/prototype/Editor.tsx` | `src/phase04.test.ts` | Browser-reserved combos blocked | `427b726` (`feature/phase-04-editing-experience`) |
+| FR-26 | Batch Watermark | Phase 05 | VERIFIED | `src/batch.ts`, `src/prototype/Batch.tsx` | `check-batch.mjs` | Applies active default Brand Kit in ZIP mode | `fa5aeb5` (`feature/phase-05-batch-export`) |
+| FR-27 | Batch Social Framing | Phase 05 | VERIFIED | `src/batch.ts`, `src/prototype/Batch.tsx` | `check-batch.mjs` | All 9 frame styles + matte colors in ZIP mode | `fa5aeb5` (`feature/phase-05-batch-export`) |
+| FR-28 | Multi-Size Export (ZIP Profiles) | Phase 05 | VERIFIED | `src/multiExport.ts`, `src/prototype/editor/ExportDialog.tsx` | `src/phase05.test.ts` | 5 standard profiles; custom profile editor can be added later | `fa5aeb5` (`feature/phase-05-batch-export`) |
+| FR-29 | Target File Size | Phase 05 | VERIFIED | `src/targetSize.ts`, `src/prototype/editor/ExportDialog.tsx` | `npm test` | JPEG/WebP only (PNG lossless limitation documented in UI) | `fa5aeb5` (`feature/phase-05-batch-export`) |
+| FR-30 | Smart File Naming | Phase 05 | VERIFIED | `src/fileNaming.ts`, `src/batch.ts`, `src/prototype/Editor.tsx` | `src/phase05.test.ts` | 11 supported tokens with collision numbering | `fa5aeb5` (`feature/phase-05-batch-export`) |
+| FR-23 | Product Template Builder | Phase 06 | VERIFIED | `src/productTemplates.ts`, `src/prototype/ProductStudioDialog.tsx` | `src/phase06.test.ts` | 3 reusable built-in templates + duplicate/customize | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-24 | Text Overlay | Phase 06 | VERIFIED | `src/productTemplates.ts`, `src/prototype/ProductStudioDialog.tsx` | `src/phase06.test.ts` | Slider-based positioning in Template Studio | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-25 | Multiple Brand Kits | Phase 06 | VERIFIED | `src/brandKits.ts`, `src/prototype/BrandKitDialog.tsx` | `src/phase06.test.ts`, `check-stability.mjs` | Large multi-kit logos share `localStorage` quota | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-31 | Background Cleanup | Phase 06 | VERIFIED | `src/backgroundCleanup.ts`, `src/prototype/ProductStudioDialog.tsx` | `src/phase06.test.ts` | Color-threshold + center protection (not AI segmentation) | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-32 | Product Alignment | Phase 06 | VERIFIED | `src/productTemplates.ts`, `src/prototype/ProductStudioDialog.tsx` | `npm test` | Scale, X/Y offset, center crosshairs & safe area | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-33 | Brand Color Palette | Phase 06 | VERIFIED | `src/brandKits.ts`, `src/prototype/BrandKitDialog.tsx`, `src/prototype/ProductStudioDialog.tsx` | `src/phase06.test.ts` | Named HEX/RGB swatches per Brand Kit | `eb4dbfc` (`feature/phase-06-product-branding`) |
+| FR-11 | Noise Reduction | Phase 07 | VERIFIED | `src/noiseReduction.ts`, `src/engine.ts`, `src/prototype/editor/AdvancedToolsDialog.tsx` | `src/phase07.test.ts` | Edge-aware 3x3 bilateral filter | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-12 | Healing and Spot Removal | Phase 07 | PARTIALLY IMPLEMENTED | `src/retouch.ts`, `src/engine.ts` | `src/phase07.test.ts` | Non-destructive engine & tests complete; interactive canvas brush UI deferred to follow-up | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-13 | Clone Stamp | Phase 07 | PARTIALLY IMPLEMENTED | `src/retouch.ts`, `src/engine.ts` | `src/phase07.test.ts` | Non-destructive engine & tests complete; interactive canvas source-pick UI deferred to follow-up | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-14 | Perspective Correction | Phase 07 | VERIFIED | `src/perspective.ts`, `src/engine.ts`, `src/prototype/editor/AdvancedToolsDialog.tsx` | `src/phase07.test.ts` | Vertical/horizontal keystone + radial distortion | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-15 | Color Range Mask | Phase 07 | PARTIALLY IMPLEMENTED | `src/rangeMasks.ts` | `src/phase07.test.ts` | Pure pixel evaluator & tests complete; Brush panel UI picker deferred | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-16 | Luminance Range Mask | Phase 07 | PARTIALLY IMPLEMENTED | `src/rangeMasks.ts` | `src/phase07.test.ts` | Pure pixel evaluator & tests complete; Brush panel UI range slider deferred | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-17 | Advanced Mask Management | Phase 07 | PARTIALLY IMPLEMENTED | `src/rangeMasks.ts` | `src/phase07.test.ts` | `add`/`subtract`/`intersect` combiner engine tested; Brush panel UI wiring deferred | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-18 | RGB Histogram | Phase 07 | VERIFIED | `src/histogram.ts`, `src/prototype/Histogram.tsx` | `src/phase07.test.ts`, `check-editor.mjs` | Luma, RGB overlay, and R/G/B modes | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-19 | Color Picker | Phase 07 | PARTIALLY IMPLEMENTED | `src/colorInspector.ts` | `src/phase07.test.ts` | Pixel sampler (HEX/RGB/HSL/radius) tested; floating canvas HUD deferred | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-20 | LUT Import (`.cube`) | Phase 07 | VERIFIED | `src/lut.ts`, `src/engine.ts`, `src/prototype/editor/AdvancedToolsDialog.tsx` | `src/phase07.test.ts` | Standard 3D `.cube` (2..65, max 8 MB) | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-21 | Custom Tone Curve Points | Phase 07 | PARTIALLY IMPLEMENTED | `src/customCurve.ts` | `src/phase07.test.ts`, `check-color.mjs` | Monotone cubic Hermite LUT engine tested; preserves 5-point UI in `AdvancedColor.tsx` | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| FR-22 | Fine Rotation | Phase 07 | VERIFIED | `src/prototype/Editor.tsx` | `check-editor.mjs` | Reuses existing Straighten control without UI duplication | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
+| AI-01..06 | Optional Local AI Capabilities | Phase 08 | DEFERRED | `src/localAiCapabilities.ts`, `docs/architecture/LOCAL_AI_FEASIBILITY.md` | `src/phase08.test.ts` | Deferred pending owner approval of external model hosting & licensing; zero fake AI | `feature/phase-08-local-ai` |
