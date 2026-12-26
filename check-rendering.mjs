@@ -164,6 +164,48 @@ try {
     const enabled = await download("image/png");
     expect(enabled.max).toBe(0);
     console.log("enabled", enabled);
+    await button("Split comparison").click();
+    await expect(
+      page.getByRole("slider", { name: "Before and after split divider" }),
+    ).toBeVisible();
+    expect((await download("image/png")).pixel).toEqual(bright);
+    await button("Split comparison").click();
+    await page.getByText("More studio tools", { exact: true }).click();
+    const advanced = page.getByRole("dialog", {
+      name: "Advanced editing tools",
+    });
+    const tools = page.getByRole("button", { name: /Denoise \/ LUT/ });
+    await tools.click();
+    await advanced.locator("input[type=file]").setInputFiles({
+      name: "Red.cube",
+      mimeType: "text/plain",
+      buffer: Buffer.from("LUT_3D_SIZE 2\n" + "1 0 0\n".repeat(8)),
+    });
+    await expect(advanced.getByRole("checkbox")).toBeChecked();
+    await button("Close advanced tools").click();
+    await expect.poll(pixel).toEqual([255, 0, 0, 255]);
+    expect((await download("image/png")).max).toBe(0);
+    await tools.click();
+    await advanced.getByRole("checkbox").uncheck();
+    await button("Close advanced tools").click();
+    await expect.poll(pixel).toEqual(bright);
+    expect((await download("image/png")).max).toBe(0);
+    await button("Bypass").click();
+    await button("Color").click();
+    const saturation = page.getByLabel("Saturation value", { exact: true });
+    await saturation.fill("-100");
+    await saturation.blur();
+    await button("Bypass").click();
+    await button("Effects").click();
+    const grain = page.getByLabel("Film grain value", { exact: true });
+    await grain.fill("30");
+    await grain.blur();
+    await button("Bypass").click();
+    await expect.poll(pixel).toEqual([112, 72, 48, 255]);
+    expect((await download("image/png")).max).toBe(0);
+    console.log(
+      "Split, LUT on/off and simultaneous Light, Color and Effects bypass passed",
+    );
   } finally {
     await browser.close();
   }
