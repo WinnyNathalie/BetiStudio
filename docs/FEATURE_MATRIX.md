@@ -6,15 +6,15 @@ Last updated: 2026-12-26
 | --- | --- | --- | --- | --- |
 | BUG-01..06 | Phase 01 Stability Fixes & Follow-up | Phase 01 | Complete | `origin/fix/stability-phase-01` + `fix/phase-01-followup` |
 | P02-1..6 | Architecture, Modularization, LUT/Worker Perf, Benchmarks, Cleanup | Phase 02 | Complete | `origin/refactor/phase-02-export` + `refactor/phase-02-performance` |
-| FR-34 | Project Folders | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-35 | Tags and Favorites | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-36 | Recycle Bin | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-37 | Bulk Project Management | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-39 | Storage Manager | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-40 | Automatic Recovery | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-41 | Backup Reminder | Phase 03 | Pending | `feature/phase-03-data-safety` |
-| FR-42 | Project Version History | Phase 03 | Pending | `feature/phase-03-data-safety` |
+| FR-34 | Project Folders | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-35 | Tags and Favorites | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-36 | Recycle Bin | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-37 | Bulk Project Management | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-39 | Storage Manager | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-40 | Automatic Recovery | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-41 | Backup Reminder | Phase 03 | Complete | `feature/phase-03-data-safety` |
+| FR-42 | Project Version History | Phase 03 | Complete | `feature/phase-03-data-safety` |
 | FR-01 | History Panel | Phase 04 | Pending | `feature/phase-04-editing-experience` |
 | FR-02 | Snapshots | Phase 04 | Pending | `feature/phase-04-editing-experience` |
 | FR-03 | Compare Versions | Phase 04 | Pending | `feature/phase-04-editing-experience` |

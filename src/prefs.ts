@@ -8,6 +8,9 @@ export type BetiPrefs = {
   stageTone: StageTone;
   exportFormat: ExportFormat;
   exportQuality: number;
+  backupReminderDays: number;
+  lastBackupGeneratedAt: number | null;
+  backupReminderDismissedAt: number | null;
 };
 
 const PREFS_KEY = "beti:prefs";
@@ -17,6 +20,9 @@ export const defaultPrefs: BetiPrefs = {
   stageTone: "neutral",
   exportFormat: "image/jpeg",
   exportQuality: 92,
+  backupReminderDays: 14,
+  lastBackupGeneratedAt: null,
+  backupReminderDismissedAt: null,
 };
 
 export const stageBackgrounds: Record<StageTone, string> = {
@@ -44,10 +50,63 @@ export function loadPrefs(): BetiPrefs {
       Number.isFinite(parsed.exportQuality)
         ? Math.max(50, Math.min(100, Math.round(parsed.exportQuality)))
         : 92;
-    return { stageTone, exportFormat, exportQuality };
+    const backupReminderDays =
+      typeof parsed.backupReminderDays === "number" &&
+      Number.isFinite(parsed.backupReminderDays)
+        ? Math.max(0, Math.min(365, Math.round(parsed.backupReminderDays)))
+        : 14;
+    const lastBackupGeneratedAt =
+      typeof parsed.lastBackupGeneratedAt === "number" &&
+      Number.isFinite(parsed.lastBackupGeneratedAt)
+        ? parsed.lastBackupGeneratedAt
+        : null;
+    const backupReminderDismissedAt =
+      typeof parsed.backupReminderDismissedAt === "number" &&
+      Number.isFinite(parsed.backupReminderDismissedAt)
+        ? parsed.backupReminderDismissedAt
+        : null;
+    return {
+      stageTone,
+      exportFormat,
+      exportQuality,
+      backupReminderDays,
+      lastBackupGeneratedAt,
+      backupReminderDismissedAt,
+    };
   } catch {
     return { ...defaultPrefs };
   }
+}
+
+export function recordBackupGenerated(now = Date.now()) {
+  const current = loadPrefs();
+  savePrefs({
+    ...current,
+    lastBackupGeneratedAt: now,
+    backupReminderDismissedAt: null,
+  });
+}
+
+export function shouldShowBackupReminder(
+  prefs: BetiPrefs,
+  activeProjectCount: number,
+  latestProjectUpdatedAt: number,
+  now = Date.now(),
+): boolean {
+  if (prefs.backupReminderDays <= 0 || activeProjectCount <= 0) return false;
+  const intervalMs = prefs.backupReminderDays * 24 * 60 * 60 * 1000;
+  if (
+    prefs.backupReminderDismissedAt &&
+    now - prefs.backupReminderDismissedAt < intervalMs
+  ) {
+    return false;
+  }
+  if (!prefs.lastBackupGeneratedAt) {
+    return activeProjectCount >= 3;
+  }
+  const overdue = now - prefs.lastBackupGeneratedAt >= intervalMs;
+  const hasNewChanges = latestProjectUpdatedAt > prefs.lastBackupGeneratedAt;
+  return overdue && hasNewChanges;
 }
 
 export function savePrefs(next: BetiPrefs) {

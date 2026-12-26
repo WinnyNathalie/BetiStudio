@@ -4,21 +4,52 @@ import { SettingsDialog } from "./SettingsDialog";
 import { BrandKitDialog } from "./BrandKitDialog";
 import { HelpDialog } from "./HelpDialog";
 import { downloadBackup, unpack } from "../backup";
-import { ArchiveRestore, Archive, Copy } from "lucide-react";
+import {
+  ArchiveRestore,
+  Archive,
+  CheckSquare,
+  Copy,
+  FolderPlus,
+  RotateCcw,
+  Star,
+  Tag,
+} from "lucide-react";
 import { Looks, Preview, useLooks, useSample } from "./Looks";
 import { applyValues, type Look } from "../recipes";
 import { initialEdit } from "../engine";
 import {
+  createFolder,
+  deleteFolder,
   duplicateProject,
+  emptyRecycleBin,
+  listDeletedProjects,
+  listFolders,
   listProjects,
+  moveProjectsToFolder,
   prepare,
   reopen,
+  renameFolder,
+  restoreProject,
   save,
+  setProjectsFavorite,
+  softDeleteProject,
+  softDeleteProjects,
   removeProject,
   storageError,
+  toggleProjectFavorite,
+  updateProjectsTags,
+  type Folder,
   type Project,
   type Session,
 } from "../projects";
+import {
+  loadPrefs,
+  recordBackupGenerated,
+  savePrefs,
+  shouldShowBackupReminder,
+} from "../prefs";
+import { restoreWorkspaceArchive } from "../workspaceBackup";
+import "./phase03.css";
 import { useEffect, useRef, useState } from "react";
 import { Editor } from "./Editor";
 import {
@@ -58,6 +89,8 @@ function Backdrop() {
 
 type LibraryProps = {
   items: Project[];
+  trashed: Project[];
+  folders: Folder[];
   refresh: () => void;
   open: (id: string) => void;
   importPhoto: (preset?: Look["adjustments"]) => void;
@@ -68,6 +101,8 @@ type LibraryProps = {
 function HomeView({
   refresh,
   items,
+  trashed,
+  folders,
   open,
   importPhoto,
   remove,
@@ -83,6 +118,27 @@ function HomeView({
   const picker = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState("");
   const [warning, setWarning] = useState("");
+  const [view, setView] = useState<"home" | "projects" | "trash">("home");
+  const [folderFilter, setFolderFilter] = useState<string>("all");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [tagFilter, setTagFilter] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [prefsState, setPrefsState] = useState(() => loadPrefs());
+
+  const all = view === "projects";
+  const inTrash = view === "trash";
+  const latestUpdated = items.reduce((m, p) => Math.max(m, p.updated), 0);
+  const showReminder = shouldShowBackupReminder(
+    prefsState,
+    items.length,
+    latestUpdated,
+  );
+  const allTags = Array.from(
+    new Set(items.flatMap((p) => (Array.isArray(p.tags) ? p.tags : []))),
+  ).sort();
+  const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
+
   async function duplicate(id: string) {
     setSaving(id);
     setWarning("");
@@ -101,6 +157,8 @@ function HomeView({
     try {
       const { source, project } = await reopen(id);
       await downloadBackup(source, project.name, project.edit);
+      recordBackupGenerated();
+      setPrefsState(loadPrefs());
     } catch {
       setWarning(
         "Cannot read this project or create its backup. Reopen it and retry.",
@@ -109,33 +167,207 @@ function HomeView({
       setSaving("");
     }
   }
+
+  async function handleCreateFolder() {
+    const name = window.prompt("New folder name:");
+    if (!name?.trim()) return;
+    setWarning("");
+    try {
+      await createFolder(name);
+      refresh();
+    } catch (e) {
+      setWarning(e instanceof Error ? e.message : "Could not create folder.");
+    }
+  }
+
+  async function handleRenameFolder(folder: Folder) {
+    const next = window.prompt("Rename folder:", folder.name);
+    if (!next?.trim() || next.trim() === folder.name) return;
+    try {
+      await renameFolder(folder.id, next);
+      refresh();
+    } catch (e) {
+      setWarning(e instanceof Error ? e.message : "Could not rename folder.");
+    }
+  }
+
+  async function handleDeleteFolder(folder: Folder) {
+    if (
+      !window.confirm(
+        `Delete folder "${folder.name}"? Projects inside will stay unassigned and will not be deleted.`,
+      )
+    )
+      return;
+    try {
+      await deleteFolder(folder.id);
+      if (folderFilter === folder.id) setFolderFilter("all");
+      refresh();
+    } catch {
+      setWarning("Could not delete folder.");
+    }
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  async function handleBulkMove(targetFolder: string) {
+    if (!selectedIds.length) return;
+    await moveProjectsToFolder(
+      selectedIds,
+      targetFolder === "unassigned" ? null : targetFolder,
+    );
+    refresh();
+  }
+
+  async function handleBulkAddTag() {
+    if (!selectedIds.length) return;
+    const tag = window.prompt("Add tag to selected projects:");
+    if (!tag?.trim()) return;
+    await updateProjectsTags(selectedIds, tag, "add");
+    refresh();
+  }
+
+  async function handleBulkFavorite() {
+    if (!selectedIds.length) return;
+    await setProjectsFavorite(selectedIds, true);
+    refresh();
+  }
+
+  async function handleBulkBackup() {
+    if (!selectedIds.length) return;
+    setWarning("");
+    let failed = 0;
+    for (const id of selectedIds) {
+      try {
+        const { source, project } = await reopen(id);
+        await downloadBackup(source, project.name, project.edit);
+      } catch {
+        failed += 1;
+      }
+    }
+    recordBackupGenerated();
+    setPrefsState(loadPrefs());
+    if (failed > 0) {
+      setWarning(
+        `Backed up ${selectedIds.length - failed} projects; ${failed} could not be read.`,
+      );
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (!selectedIds.length) return;
+    if (
+      !window.confirm(
+        `Move ${selectedIds.length} selected project${selectedIds.length === 1 ? "" : "s"} to the Recycle Bin?`,
+      )
+    )
+      return;
+    await softDeleteProjects(selectedIds);
+    setSelectedIds([]);
+    setSelectMode(false);
+    refresh();
+  }
+
+  async function handleRestoreTrashed(id: string) {
+    await restoreProject(id);
+    refresh();
+  }
+
+  async function handlePermanentDelete(item: Project) {
+    if (
+      !window.confirm(
+        `Permanently delete "${item.name}" and its original photo? This cannot be undone.`,
+      )
+    )
+      return;
+    await removeProject(item.id);
+    refresh();
+  }
+
+  async function handleEmptyTrash() {
+    if (!trashed.length) return;
+    if (
+      !window.confirm(
+        `Permanently delete all ${trashed.length} project${trashed.length === 1 ? "" : "s"} in the Recycle Bin? This cannot be undone.`,
+      )
+    )
+      return;
+    await emptyRecycleBin();
+    refresh();
+  }
+
   const [library, setLibrary] = useState<Look | "presets" | null>(null);
   const { list } = useLooks();
   const sample = useSample();
-  const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
-  const filtered = items.filter((item) =>
-    item.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const visible = all || query ? filtered : filtered.slice(0, 6);
+  const sourceList = inTrash ? trashed : items;
+  const filtered = sourceList.filter((item) => {
+    const q = query.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      item.name.toLowerCase().includes(q) ||
+      (item.tags ?? []).some((t) => t.toLowerCase().includes(q));
+    if (!matchesQuery) return false;
+    if (inTrash) return true;
+    if (favoritesOnly && !item.favorite) return false;
+    if (tagFilter && !(item.tags ?? []).includes(tagFilter)) return false;
+    if (folderFilter === "unassigned" && item.folderId) return false;
+    if (
+      folderFilter !== "all" &&
+      folderFilter !== "unassigned" &&
+      item.folderId !== folderFilter
+    )
+      return false;
+    return true;
+  });
+  const visible =
+    all || inTrash || query || favoritesOnly || tagFilter || folderFilter !== "all"
+      ? filtered
+      : filtered.slice(0, 6);
   const renderNav = (mobile = false) => (
     <>
       <button
-        className={"nav-item " + (!all ? "active" : "")}
+        className={"nav-item " + (view === "home" ? "active" : "")}
         onClick={() => {
-          setAll(false);
+          setView("home");
           setQuery("");
+          setFolderFilter("all");
+          setFavoritesOnly(false);
+          setTagFilter("");
+          setSelectMode(false);
+          setSelectedIds([]);
         }}
       >
         <Home size={17} aria-hidden="true" />
         Home
       </button>
       <button
-        className={"nav-item " + (all ? "active" : "")}
-        onClick={() => setAll(true)}
+        className={"nav-item " + (view === "projects" ? "active" : "")}
+        onClick={() => {
+          setView("projects");
+          setSelectMode(false);
+          setSelectedIds([]);
+        }}
       >
         <FolderOpen size={17} aria-hidden="true" />
         Projects
+      </button>
+      <button
+        className={"nav-item " + (view === "trash" ? "active" : "")}
+        onClick={() => {
+          setView("trash");
+          setSelectMode(false);
+          setSelectedIds([]);
+        }}
+      >
+        <Trash2 size={17} aria-hidden="true" />
+        Trash
+        {trashed.length > 0 && (
+          <span className="nav-badge">{trashed.length}</span>
+        )}
       </button>
       <button className="nav-item" onClick={() => setLibrary("presets")}>
         <Sparkles size={17} aria-hidden="true" />
@@ -234,7 +466,7 @@ function HomeView({
           close={(saved) => {
             setBatch(false);
             if (saved) {
-              setAll(true);
+              setView("projects");
               setQuery("");
               refresh();
             }
@@ -262,6 +494,8 @@ function HomeView({
         <SettingsDialog
           projectCount={items.length}
           onClose={() => setSettingsOpen(false)}
+          onChangePrefs={(next) => setPrefsState(next)}
+          onWorkspaceChanged={refresh}
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
@@ -293,7 +527,7 @@ function HomeView({
             <Mark />
             <strong>BetiStudio</strong>
           </div>
-          <h1>{all ? "Projects" : "Home"}</h1>
+          <h1>{inTrash ? "Recycle Bin" : all ? "Projects" : "Home"}</h1>
           <div className="home-header-tools">
             <label className="project-search">
               <Search size={16} aria-hidden="true" />
@@ -317,6 +551,37 @@ function HomeView({
           </div>
         </header>
         <div className="home-content">
+          {showReminder && !inTrash && (
+            <div className="reminder-banner" role="status">
+              <span>
+                Your photos live locally in this browser. Generate a
+                .betiworkspace backup to keep a safe copy on your device.
+              </span>
+              <div className="reminder-banner-actions">
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  Open backup
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    const next = {
+                      ...prefsState,
+                      backupReminderDismissedAt: Date.now(),
+                    };
+                    savePrefs(next);
+                    setPrefsState(next);
+                  }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           <div className="action-row">
             <h2>Start editing</h2>
             <div className="start-actions">
@@ -344,27 +609,204 @@ function HomeView({
           <section className="home-section">
             <div className="section-heading">
               <h2>
-                {query
-                  ? "Search results"
-                  : all
-                    ? "All projects"
-                    : "Recent projects"}{" "}
+                {inTrash
+                  ? "Recycle Bin"
+                  : query
+                    ? "Search results"
+                    : all
+                      ? "All projects"
+                      : "Recent projects"}{" "}
                 <span>{filtered.length}</span>
               </h2>
               <div className="section-heading-actions">
-                <button
-                  className="text-action"
-                  onClick={() => picker.current?.click()}
-                >
-                  <ArchiveRestore size={14} aria-hidden="true" /> Restore .beti
-                </button>
-                {!all && items.length > 0 && (
-                  <button className="text-action" onClick={() => setAll(true)}>
-                    View all <ArrowRight size={14} aria-hidden="true" />
-                  </button>
+                {inTrash ? (
+                  trashed.length > 0 && (
+                    <button
+                      type="button"
+                      className="text-action"
+                      onClick={() => void handleEmptyTrash()}
+                    >
+                      <Trash2 size={14} aria-hidden="true" /> Empty Recycle Bin
+                    </button>
+                  )
+                ) : (
+                  <>
+                    <button
+                      className="text-action"
+                      onClick={() => picker.current?.click()}
+                    >
+                      <ArchiveRestore size={14} aria-hidden="true" /> Restore
+                      .beti
+                    </button>
+                    {items.length > 0 && (
+                      <button
+                        type="button"
+                        className="text-action"
+                        onClick={() => {
+                          setSelectMode((s) => !s);
+                          setSelectedIds([]);
+                        }}
+                      >
+                        <CheckSquare size={14} aria-hidden="true" />{" "}
+                        {selectMode ? "Done selecting" : "Select"}
+                      </button>
+                    )}
+                    {!all && items.length > 0 && (
+                      <button
+                        className="text-action"
+                        onClick={() => setView("projects")}
+                      >
+                        View all <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
+            {!inTrash && (all || folders.length > 0 || allTags.length > 0 || items.some((p) => p.favorite)) && (
+              <div className="org-toolbar" aria-label="Project organization">
+                <select
+                  aria-label="Filter by folder"
+                  value={folderFilter}
+                  onChange={(e) => setFolderFilter(e.target.value)}
+                >
+                  <option value="all">All folders ({items.length})</option>
+                  <option value="unassigned">
+                    Unassigned ({items.filter((p) => !p.folderId).length})
+                  </option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name} (
+                      {items.filter((p) => p.folderId === f.id).length})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="org-chip"
+                  onClick={() => void handleCreateFolder()}
+                >
+                  <FolderPlus size={13} aria-hidden="true" /> New folder
+                </button>
+                {folderFilter !== "all" &&
+                  folderFilter !== "unassigned" &&
+                  folders.find((f) => f.id === folderFilter) && (
+                    <>
+                      <button
+                        type="button"
+                        className="org-chip"
+                        onClick={() => {
+                          const f = folders.find((x) => x.id === folderFilter);
+                          if (f) void handleRenameFolder(f);
+                        }}
+                      >
+                        Rename folder
+                      </button>
+                      <button
+                        type="button"
+                        className="org-chip"
+                        onClick={() => {
+                          const f = folders.find((x) => x.id === folderFilter);
+                          if (f) void handleDeleteFolder(f);
+                        }}
+                      >
+                        Delete folder
+                      </button>
+                    </>
+                  )}
+                <button
+                  type="button"
+                  className="org-chip"
+                  aria-pressed={favoritesOnly}
+                  onClick={() => setFavoritesOnly((v) => !v)}
+                >
+                  <Star size={13} aria-hidden="true" /> Favorites
+                </button>
+                {allTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className="org-chip"
+                    aria-pressed={tagFilter === tag}
+                    onClick={() =>
+                      setTagFilter((prev) => (prev === tag ? "" : tag))
+                    }
+                  >
+                    <Tag size={12} aria-hidden="true" /> {tag}
+                  </button>
+                ))}
+              </div>
+            )}
+            {selectMode && !inTrash && (
+              <div className="bulk-bar" role="region" aria-label="Bulk actions">
+                <strong>{selectedIds.length} selected</strong>
+                <button
+                  type="button"
+                  className="org-chip"
+                  onClick={() => setSelectedIds(filtered.map((p) => p.id))}
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="org-chip"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Clear
+                </button>
+                <select
+                  aria-label="Move selected to folder"
+                  defaultValue=""
+                  disabled={!selectedIds.length}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void handleBulkMove(e.target.value);
+                      e.target.value = "";
+                    }
+                  }}
+                >
+                  <option value="">Move to folder…</option>
+                  <option value="unassigned">Unassigned</option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="org-chip"
+                  disabled={!selectedIds.length}
+                  onClick={() => void handleBulkAddTag()}
+                >
+                  Add tag
+                </button>
+                <button
+                  type="button"
+                  className="org-chip"
+                  disabled={!selectedIds.length}
+                  onClick={() => void handleBulkFavorite()}
+                >
+                  Favorite
+                </button>
+                <button
+                  type="button"
+                  className="org-chip"
+                  disabled={!selectedIds.length}
+                  onClick={() => void handleBulkBackup()}
+                >
+                  Back up
+                </button>
+                <button
+                  type="button"
+                  className="org-chip"
+                  disabled={!selectedIds.length}
+                  onClick={() => void handleBulkDelete()}
+                >
+                  Move to Trash
+                </button>
+              </div>
+            )}
             {query && !filtered.length && (
               <div className="empty-search">
                 <p>No projects match &ldquo;{query.trim()}&rdquo;.</p>
@@ -375,56 +817,146 @@ function HomeView({
             )}
             {warning && <p role="alert">{warning}</p>}
             <div className="project-grid library">
-              {visible.map((item) => (
-                <article className="project-card" key={item.id}>
-                  <button
-                    className="open-project"
-                    onClick={() => open(item.id)}
+              {visible.map((item) => {
+                const isSelected = selectedIds.includes(item.id);
+                const folderName = item.folderId
+                  ? folderNameById.get(item.folderId)
+                  : null;
+                return (
+                  <article
+                    className={
+                      "project-card" + (isSelected ? " is-selected" : "")
+                    }
+                    key={item.id}
                   >
-                    <div className="project-image">
-                      <img src={item.thumbnail} alt="" />
-                    </div>
-                    <div className="project-info">
-                      <div>
-                        <strong>{item.name}</strong>
-                        <small>
-                          {new Date(item.updated).toLocaleString(undefined, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })}
-                        </small>
+                    {selectMode && !inTrash && (
+                      <input
+                        type="checkbox"
+                        className="project-select-check"
+                        aria-label={"Select " + item.name}
+                        checked={isSelected}
+                        onChange={() => toggleSelected(item.id)}
+                      />
+                    )}
+                    {!inTrash && !selectMode && (
+                      <button
+                        type="button"
+                        className="favorite-project"
+                        aria-label={
+                          (item.favorite ? "Unfavorite " : "Favorite ") +
+                          item.name
+                        }
+                        aria-pressed={Boolean(item.favorite)}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          await toggleProjectFavorite(item.id);
+                          refresh();
+                        }}
+                      >
+                        <Star
+                          size={14}
+                          fill={item.favorite ? "currentColor" : "none"}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                    <button
+                      className="open-project"
+                      onClick={() => {
+                        if (selectMode && !inTrash) {
+                          toggleSelected(item.id);
+                          return;
+                        }
+                        if (!inTrash) open(item.id);
+                      }}
+                    >
+                      <div className="project-image">
+                        <img src={item.thumbnail} alt="" />
                       </div>
-                    </div>
-                  </button>
-                  <button
-                    className="backup-project"
-                    aria-label={"Back up " + item.name}
-                    disabled={!!saving}
-                    onClick={() => void backup(item.id)}
-                  >
-                    <Archive size={15} aria-hidden="true" />
-                    {saving === item.id ? "Preparing…" : "Back up"}
-                  </button>
-                  <button
-                    className="duplicate-project"
-                    title={"Duplicate " + item.name}
-                    aria-label={"Duplicate " + item.name}
-                    disabled={!!saving}
-                    onClick={() => void duplicate(item.id)}
-                  >
-                    <Copy size={15} aria-hidden="true" />
-                  </button>
-                  <button
-                    className="delete-project"
-                    title={"Delete " + item.name}
-                    aria-label={"Delete " + item.name}
-                    onClick={() => remove(item)}
-                  >
-                    <Trash2 size={15} aria-hidden="true" />
-                  </button>
-                </article>
-              ))}
-              {!query && !all && !items.some((i) => i.sample) && (
+                      <div className="project-info">
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small>
+                            {inTrash && item.deletedAt
+                              ? "Deleted " +
+                                new Date(item.deletedAt).toLocaleDateString()
+                              : new Date(item.updated).toLocaleString(
+                                  undefined,
+                                  {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  },
+                                )}
+                          </small>
+                          {(folderName || (item.tags && item.tags.length > 0)) && (
+                            <div className="project-meta-chips">
+                              {folderName && (
+                                <span className="project-meta-chip">
+                                  {folderName}
+                                </span>
+                              )}
+                              {(item.tags ?? []).slice(0, 3).map((t) => (
+                                <span className="project-meta-chip" key={t}>
+                                  #{t}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                    {inTrash ? (
+                      <>
+                        <button
+                          className="backup-project"
+                          aria-label={"Restore " + item.name}
+                          onClick={() => void handleRestoreTrashed(item.id)}
+                        >
+                          <RotateCcw size={14} aria-hidden="true" /> Restore
+                        </button>
+                        <button
+                          className="delete-project"
+                          title={"Permanently delete " + item.name}
+                          aria-label={"Permanently delete " + item.name}
+                          onClick={() => void handlePermanentDelete(item)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="backup-project"
+                          aria-label={"Back up " + item.name}
+                          disabled={!!saving}
+                          onClick={() => void backup(item.id)}
+                        >
+                          <Archive size={15} aria-hidden="true" />
+                          {saving === item.id ? "Preparing…" : "Back up"}
+                        </button>
+                        <button
+                          className="duplicate-project"
+                          title={"Duplicate " + item.name}
+                          aria-label={"Duplicate " + item.name}
+                          disabled={!!saving}
+                          onClick={() => void duplicate(item.id)}
+                        >
+                          <Copy size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          className="delete-project"
+                          title={"Delete " + item.name}
+                          aria-label={"Delete " + item.name}
+                          onClick={() => remove(item)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+              {!inTrash && !query && !all && !items.some((i) => i.sample) && (
                 <button className="project-card" onClick={() => open("sample")}>
                   <div className="project-image">
                     <img src={SAMPLE} alt="Sample landscape" />
@@ -435,7 +967,7 @@ function HomeView({
                   </div>
                 </button>
               )}
-              {!query && (
+              {!inTrash && !query && (
                 <button
                   className="new-project"
                   onClick={() => importPhoto()}
@@ -449,7 +981,7 @@ function HomeView({
               )}
             </div>
           </section>
-          {!all && !query && (
+          {!inTrash && !all && !query && (
             <section className="home-section looks-section">
               <div className="section-heading">
                 <h2>Saved looks</h2>
@@ -493,16 +1025,28 @@ function HomeView({
 export function Prototype() {
   const [session, setSession] = useState<Session | null>(null);
   const [items, setItems] = useState<Project[]>([]);
+  const [trashed, setTrashed] = useState<Project[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const input = useRef<HTMLInputElement>(null);
   const pendingPreset = useRef<Look["adjustments"] | undefined>(undefined);
+  async function loadLibrary() {
+    const [active, deleted, folderList] = await Promise.all([
+      listProjects(),
+      listDeletedProjects(),
+      listFolders(),
+    ]);
+    setItems(active);
+    setTrashed(deleted);
+    setFolders(folderList);
+  }
   async function home() {
     history.replaceState(null, "", location.pathname + location.search);
     setSession(null);
     setBusy(true);
     try {
-      setItems(await listProjects());
+      await loadLibrary();
     } catch (e) {
       setError(storageError(e));
     } finally {
@@ -599,15 +1143,17 @@ export function Prototype() {
   async function remove(item: Project) {
     if (
       !window.confirm(
-        "Delete " + item.name + " and its local edits? This cannot be undone.",
+        "Move " +
+          item.name +
+          " to the Recycle Bin? You can restore it later from Trash.",
       )
     )
       return;
     try {
-      await removeProject(item.id);
+      await softDeleteProject(item.id);
       await home();
     } catch {
-      setError("Could not delete this project.");
+      setError("Could not move this project to Recycle Bin.");
     }
   }
   const importPhoto = (preset?: Look["adjustments"]) => {
@@ -617,7 +1163,23 @@ export function Prototype() {
   const dropFiles = (files: FileList) => {
     const first = files[0];
     if (!first) return;
-    if (first.name.toLowerCase().endsWith(".beti")) void restore(first);
+    const lower = first.name.toLowerCase();
+    if (lower.endsWith(".betiworkspace")) {
+      setBusy(true);
+      setError("");
+      restoreWorkspaceArchive(first, { conflictMode: "preserve" })
+        .then(() => home())
+        .catch((e) =>
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Could not restore workspace backup.",
+          ),
+        )
+        .finally(() => setBusy(false));
+      return;
+    }
+    if (lower.endsWith(".beti")) void restore(first);
     else void open("", first);
   };
   return (
@@ -656,9 +1218,11 @@ export function Prototype() {
         !busy && (
           <HomeView
             items={items}
+            trashed={trashed}
+            folders={folders}
             refresh={async () => {
               try {
-                setItems(await listProjects());
+                await loadLibrary();
               } catch (e) {
                 setError(storageError(e));
               }

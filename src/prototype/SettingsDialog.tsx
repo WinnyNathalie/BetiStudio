@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, Download, HardDrive, Settings2, Upload, X } from "lucide-react";
-import { importPresetLibrary, looks, stars } from "../projects";
+import { Archive, Download, HardDrive, Settings2, Trash2, Upload, X } from "lucide-react";
+import {
+  emptyRecycleBin,
+  getStorageBreakdown,
+  importPresetLibrary,
+  looks,
+  stars,
+  type StorageBreakdown,
+} from "../projects";
 import {
   loadPrefs,
   parsePresetBundle,
@@ -10,6 +17,11 @@ import {
   type ExportFormat,
   type StageTone,
 } from "../prefs";
+import {
+  buildWorkspaceArchive,
+  restoreWorkspaceArchive,
+  type WorkspaceConflictMode,
+} from "../workspaceBackup";
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
@@ -23,17 +35,26 @@ export function SettingsDialog({
   projectCount,
   onClose,
   onChangePrefs,
+  onWorkspaceChanged,
 }: {
   projectCount: number;
   onClose: () => void;
   onChangePrefs?: (prefs: BetiPrefs) => void;
+  onWorkspaceChanged?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const workspaceInput = useRef<HTMLInputElement>(null);
+  const workspaceAbort = useRef<AbortController | null>(null);
   const [prefs, setPrefs] = useState<BetiPrefs>(() => loadPrefs());
   const [usageText, setUsageText] = useState("Checking browser storage…");
+  const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [customCount, setCustomCount] = useState(0);
+  const [conflictMode, setConflictMode] =
+    useState<WorkspaceConflictMode>("preserve");
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceStatus, setWorkspaceStatus] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -51,6 +72,12 @@ export function SettingsDialog({
       .count()
       .then((n) => {
         if (alive) setCustomCount(n);
+      })
+      .catch(() => {});
+
+    getStorageBreakdown()
+      .then((b) => {
+        if (alive) setBreakdown(b);
       })
       .catch(() => {});
 
@@ -159,6 +186,95 @@ export function SettingsDialog({
     }
   }
 
+  async function exportWorkspace() {
+    if (workspaceBusy) return;
+    setError("");
+    setNotice("");
+    setWorkspaceBusy(true);
+    setWorkspaceStatus("Preparing workspace backup…");
+    const ctrl = new AbortController();
+    workspaceAbort.current = ctrl;
+    try {
+      const { blob, projectCount: count, filename } =
+        await buildWorkspaceArchive({
+          signal: ctrl.signal,
+          onProgress: (stage, done, total) =>
+            setWorkspaceStatus(`${stage} (${done}/${total})`),
+        });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setPrefs(loadPrefs());
+      setNotice(
+        `Generated workspace backup with ${count} project${count === 1 ? "" : "s"}. Store this file safely outside your browser.`,
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not export workspace backup.",
+      );
+    } finally {
+      workspaceAbort.current = null;
+      setWorkspaceBusy(false);
+      setWorkspaceStatus("");
+    }
+  }
+
+  async function importWorkspace(file?: File) {
+    if (!file || workspaceBusy) return;
+    setError("");
+    setNotice("");
+    setWorkspaceBusy(true);
+    setWorkspaceStatus("Validating workspace archive…");
+    const ctrl = new AbortController();
+    workspaceAbort.current = ctrl;
+    try {
+      const res = await restoreWorkspaceArchive(file, {
+        conflictMode,
+        signal: ctrl.signal,
+        onProgress: (stage, done, total) =>
+          setWorkspaceStatus(`${stage} (${done}/${total})`),
+      });
+      setCustomCount(await looks.count());
+      setBreakdown(await getStorageBreakdown());
+      onWorkspaceChanged?.();
+      setNotice(
+        `Restored ${res.importedProjects} project${res.importedProjects === 1 ? "" : "s"}${res.skippedProjects ? ` (${res.skippedProjects} existing kept)` : ""}, ${res.importedFolders} folder${res.importedFolders === 1 ? "" : "s"}, and ${res.importedLooks} preset${res.importedLooks === 1 ? "" : "s"}.`,
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not restore workspace backup.",
+      );
+    } finally {
+      workspaceAbort.current = null;
+      setWorkspaceBusy(false);
+      setWorkspaceStatus("");
+    }
+  }
+
+  async function handleEmptyTrash() {
+    if (
+      !window.confirm(
+        "Permanently delete all projects in the Recycle Bin? This cannot be undone.",
+      )
+    )
+      return;
+    setError("");
+    setNotice("");
+    try {
+      const count = await emptyRecycleBin();
+      setBreakdown(await getStorageBreakdown());
+      onWorkspaceChanged?.();
+      setNotice(
+        `Permanently deleted ${count} trashed project${count === 1 ? "" : "s"}.`,
+      );
+    } catch {
+      setError("Could not empty Recycle Bin.");
+    }
+  }
+
   return (
     <dialog
       ref={dialog}
@@ -179,13 +295,34 @@ export function SettingsDialog({
       <div className="settings-body">
         <section className="settings-card">
           <h3>
-            <HardDrive size={16} aria-hidden="true" /> Local browser storage
+            <HardDrive size={16} aria-hidden="true" /> Storage Manager
           </h3>
           <p className="settings-stat">
-            {projectCount} saved project{projectCount === 1 ? "" : "s"} ·{" "}
+            {breakdown?.activeProjectCount ?? projectCount} active project
+            {(breakdown?.activeProjectCount ?? projectCount) === 1 ? "" : "s"} ·{" "}
             {customCount} custom preset{customCount === 1 ? "" : "s"}
+            {breakdown && breakdown.trashedProjectCount > 0
+              ? ` · ${breakdown.trashedProjectCount} in Recycle Bin`
+              : ""}
           </p>
           <p>{usageText}</p>
+          {breakdown && (
+            <div className="storage-breakdown">
+              <span>
+                Originals: {formatBytes(breakdown.activeOriginalBytes)}
+              </span>
+              <span>
+                Thumbnails: {formatBytes(breakdown.activeThumbnailBytes)}
+              </span>
+              <span>
+                Recycle Bin: {formatBytes(breakdown.trashedBytes)}
+              </span>
+              <span>
+                Presets &amp; versions:{" "}
+                {formatBytes(breakdown.presetAndVersionBytes)}
+              </span>
+            </div>
+          )}
           <div className="look-actions">
             {persisted ? (
               <span className="persist-badge">Persistent storage active</span>
@@ -194,7 +331,89 @@ export function SettingsDialog({
                 Keep storage persistent
               </button>
             )}
+            {breakdown && breakdown.trashedProjectCount > 0 && (
+              <button type="button" onClick={() => void handleEmptyTrash()}>
+                <Trash2 size={14} aria-hidden="true" /> Empty Recycle Bin
+              </button>
+            )}
           </div>
+        </section>
+
+        <section className="settings-card">
+          <h3>
+            <Archive size={16} aria-hidden="true" /> Complete Workspace Backup
+          </h3>
+          <p>
+            Export all projects, originals, folders, tags, version checkpoints,
+            presets, and Brand Kit into one .betiworkspace archive.
+            {prefs.lastBackupGeneratedAt
+              ? ` Last backup file generated: ${new Date(prefs.lastBackupGeneratedAt).toLocaleDateString()}.`
+              : " No workspace backup generated yet."}
+          </p>
+          <label>
+            Restore conflict handling
+            <select
+              value={conflictMode}
+              onChange={(e) =>
+                setConflictMode(e.target.value as WorkspaceConflictMode)
+              }
+            >
+              <option value="preserve">
+                Preserve existing projects (recommended)
+              </option>
+              <option value="replace">
+                Replace matching projects &amp; settings
+              </option>
+            </select>
+          </label>
+          <div className="look-actions">
+            <button
+              disabled={workspaceBusy}
+              onClick={() => void exportWorkspace()}
+            >
+              <Download size={15} aria-hidden="true" /> Export workspace
+            </button>
+            <button
+              disabled={workspaceBusy}
+              onClick={() => workspaceInput.current?.click()}
+            >
+              <Upload size={15} aria-hidden="true" /> Restore workspace
+            </button>
+            {workspaceBusy && (
+              <button
+                type="button"
+                onClick={() => workspaceAbort.current?.abort()}
+              >
+                Cancel
+              </button>
+            )}
+            <input
+              hidden
+              ref={workspaceInput}
+              type="file"
+              accept=".betiworkspace"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                void importWorkspace(f);
+              }}
+            />
+          </div>
+          {workspaceStatus && <p role="status">{workspaceStatus}</p>}
+          <label>
+            Backup reminder interval
+            <select
+              value={String(prefs.backupReminderDays)}
+              onChange={(e) =>
+                updatePrefs({ backupReminderDays: Number(e.target.value) })
+              }
+            >
+              <option value="0">Off</option>
+              <option value="7">Every 7 days</option>
+              <option value="14">Every 14 days</option>
+              <option value="30">Every 30 days</option>
+            </select>
+          </label>
         </section>
 
         <section className="settings-card">

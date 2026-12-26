@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { save, storageError, type Session } from "../projects";
+import { clearRecoveryDraft, saveRecoveryDraft } from "../recovery";
 import type { Edit } from "../engine";
 
 export function useAutosave(session: Session) {
@@ -40,6 +41,7 @@ export function useAutosave(session: Session) {
         }
         const anchor = "#project=" + session.project.id;
         if (location.hash !== anchor) history.replaceState(null, "", anchor);
+        clearRecoveryDraft(session.project.id);
         setStatus("Saved locally");
         setError("");
         return true;
@@ -57,6 +59,13 @@ export function useAutosave(session: Session) {
   function change(patch: { edit?: Edit; name?: string; thumbnail?: string }) {
     latest.current = { ...latest.current, ...patch };
     dirty.current = true;
+    saveRecoveryDraft({
+      projectId: latest.current.id,
+      name: latest.current.name,
+      revision: latest.current.revision,
+      updatedAt: Date.now(),
+      edit: latest.current.edit,
+    });
     void flush();
   }
   async function leave(action: () => void) {

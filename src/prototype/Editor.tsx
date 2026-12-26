@@ -3,8 +3,14 @@ import { BrushPanel, useBrush } from "./Brush";
 import { CompareOverlay, type CanvasBox } from "./editor/CompareOverlay";
 import { EditorToolbar } from "./editor/EditorToolbar";
 import { ExportDialog } from "./editor/ExportDialog";
+import { VersionsDialog } from "./editor/VersionsDialog";
 import { useEditorHistory } from "./editor/useEditorHistory";
 import { useExportPreview } from "./editor/useExportPreview";
+import {
+  clearRecoveryDraft,
+  loadRecoveryDraft,
+  type RecoveryDraft,
+} from "../recovery";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -25,6 +31,7 @@ import {
 import {
   loadCopiedAdjustments,
   loadPrefs,
+  recordBackupGenerated,
   saveCopiedAdjustments,
   stageBackgrounds,
 } from "../prefs";
@@ -172,6 +179,18 @@ export function Editor({
     [matteColor, setMatteColor] = useState<MatteColor>("linen"),
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
+    [versionsOpen, setVersionsOpen] = useState(false),
+    [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(() => {
+      const draft = loadRecoveryDraft(session.project.id);
+      if (
+        draft &&
+        draft.updatedAt > session.project.updated &&
+        draft.revision === session.project.revision
+      ) {
+        return draft;
+      }
+      return null;
+    }),
     [canShareFiles] = useState(() => {
       try {
         return (
@@ -641,6 +660,7 @@ export function Editor({
     setError("");
     try {
       await downloadBackup(session.source, autosave.name(), current.current);
+      recordBackupGenerated();
       setExportOpen(false);
     } catch {
       setError("Could not create a project backup. Try again.");
@@ -902,6 +922,38 @@ export function Editor({
         <div className="storage-warning" role="alert">
           {autosave.error}
           <button onClick={() => void autosave.flush()}>Retry</button>
+        </div>
+      )}
+      {recoveryDraft && (
+        <div className="recovery-banner" role="status">
+          <span>
+            Unsaved edits from an earlier session were recovered (
+            {new Date(recoveryDraft.updatedAt).toLocaleTimeString()}).
+          </span>
+          <div className="recovery-banner-actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => {
+                commit(recoveryDraft.edit);
+                clearRecoveryDraft(session.project.id);
+                setRecoveryDraft(null);
+                setToast("Recovered unsaved edits");
+              }}
+            >
+              Restore edits
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                clearRecoveryDraft(session.project.id);
+                setRecoveryDraft(null);
+              }}
+            >
+              Discard
+            </button>
+          </div>
         </div>
       )}
       <EditorToolbar
@@ -1540,6 +1592,12 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setVersionsOpen(true)}
+              >
+                Version checkpoints
+              </button>
               <button onClick={() => commit(initialEdit())}>
                 Reset all edits
               </button>
@@ -1567,6 +1625,17 @@ export function Editor({
         {lookTools}
       </nav>
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {versionsOpen && (
+        <VersionsDialog
+          projectId={session.project.id}
+          currentEdit={current.current}
+          onRestore={(restoredEdit, label) => {
+            commit(restoredEdit);
+            setToast(`Restored "${label}"`);
+          }}
+          onClose={() => setVersionsOpen(false)}
+        />
+      )}
       {library && bitmap && (
         <Looks
           image={bitmap}

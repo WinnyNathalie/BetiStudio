@@ -10,24 +10,374 @@ export type Project = {
   revision: number;
   sample: boolean;
   thumbnail: string;
+  folderId?: string | null;
+  tags?: string[];
+  favorite?: boolean;
+  deletedAt?: number | null;
 };
+
+export type Folder = {
+  id: string;
+  name: string;
+  created: number;
+  updated: number;
+};
+
+export type ProjectVersion = {
+  id: string;
+  projectId: string;
+  label: string;
+  created: number;
+  edit: Edit;
+};
+
+export type ProjectSnapshot = {
+  id: string;
+  projectId: string;
+  name: string;
+  created: number;
+  edit: Edit;
+};
+
 export type Session = { project: Project; source: Blob };
-const db = new Dexie("BetiStudio");
+
+export const db = new Dexie("BetiStudio");
 db.version(1).stores({ projects: "id,updated", originals: "id" });
 db.version(2).stores({ looks: "id", stars: "id" });
+db.version(3).stores({
+  projects: "id,updated,folderId,deletedAt",
+  originals: "id",
+  looks: "id",
+  stars: "id",
+  folders: "id,name,updated",
+  versions: "id,projectId,created",
+  snapshots: "id,projectId,created",
+});
+
 export const looks = db.table<import("./recipes").Look, string>("looks");
 export const stars = db.table<{ id: string }, string>("stars");
-const projects = db.table<Project, string>("projects");
-const originals = db.table<{ id: string; source: Blob }, string>("originals");
-export async function importPresetLibrary(bundle: import("./prefs").PresetBundle) {
+export const projectsTable = db.table<Project, string>("projects");
+export const originalsTable = db.table<{ id: string; source: Blob }, string>(
+  "originals",
+);
+export const foldersTable = db.table<Folder, string>("folders");
+export const versionsTable = db.table<ProjectVersion, string>("versions");
+export const snapshotsTable = db.table<ProjectSnapshot, string>("snapshots");
+
+function randomId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+    n.toString(16).padStart(8, "0"),
+  ).join("");
+}
+
+export async function importPresetLibrary(
+  bundle: import("./prefs").PresetBundle,
+) {
   await db.transaction("rw", looks, stars, async () => {
     if (bundle.looks.length) await looks.bulkPut(bundle.looks);
     if (bundle.favorites.length)
       await stars.bulkPut(bundle.favorites.map((id) => ({ id })));
   });
 }
-export const listProjects = () =>
-  projects.orderBy("updated").reverse().toArray();
+
+export async function listProjects(): Promise<Project[]> {
+  const all = await projectsTable.orderBy("updated").reverse().toArray();
+  return all.filter((p) => !p.deletedAt);
+}
+
+export async function listDeletedProjects(): Promise<Project[]> {
+  const all = await projectsTable.orderBy("updated").reverse().toArray();
+  return all
+    .filter((p) => Boolean(p.deletedAt))
+    .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+}
+
+export function listFolders(): Promise<Folder[]> {
+  return foldersTable.orderBy("name").toArray();
+}
+
+export async function createFolder(name: string): Promise<Folder> {
+  const clean = name.trim().slice(0, 60);
+  if (!clean) throw Error("Enter a folder name.");
+  const now = Date.now();
+  const folder: Folder = {
+    id: "fld-" + randomId().slice(0, 12),
+    name: clean,
+    created: now,
+    updated: now,
+  };
+  await foldersTable.add(folder);
+  return folder;
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  const clean = name.trim().slice(0, 60);
+  if (!clean) throw Error("Enter a folder name.");
+  await foldersTable.update(id, { name: clean, updated: Date.now() });
+}
+
+export async function deleteFolder(id: string): Promise<void> {
+  await db.transaction("rw", foldersTable, projectsTable, async () => {
+    await foldersTable.delete(id);
+    const affected = await projectsTable.where("folderId").equals(id).toArray();
+    for (const p of affected) {
+      await projectsTable.update(p.id, { folderId: null });
+    }
+  });
+}
+
+export async function moveProjectsToFolder(
+  projectIds: string[],
+  folderId: string | null,
+): Promise<void> {
+  if (!projectIds.length) return;
+  await db.transaction("rw", projectsTable, async () => {
+    for (const id of projectIds) {
+      await projectsTable.update(id, { folderId });
+    }
+  });
+}
+
+export async function toggleProjectFavorite(id: string): Promise<boolean> {
+  const item = await projectsTable.get(id);
+  if (!item) return false;
+  const next = !item.favorite;
+  await projectsTable.update(id, { favorite: next });
+  return next;
+}
+
+export async function setProjectsFavorite(
+  projectIds: string[],
+  favorite: boolean,
+): Promise<void> {
+  if (!projectIds.length) return;
+  await db.transaction("rw", projectsTable, async () => {
+    for (const id of projectIds) {
+      await projectsTable.update(id, { favorite });
+    }
+  });
+}
+
+export async function updateProjectsTags(
+  projectIds: string[],
+  tag: string,
+  mode: "add" | "remove",
+): Promise<void> {
+  const clean = tag.trim().slice(0, 32);
+  if (!clean || !projectIds.length) return;
+  await db.transaction("rw", projectsTable, async () => {
+    for (const id of projectIds) {
+      const item = await projectsTable.get(id);
+      if (!item) continue;
+      const existing = Array.isArray(item.tags) ? item.tags : [];
+      const next =
+        mode === "add"
+          ? Array.from(new Set([...existing, clean])).slice(0, 20)
+          : existing.filter((t) => t.toLowerCase() !== clean.toLowerCase());
+      await projectsTable.update(id, { tags: next });
+    }
+  });
+}
+
+export async function softDeleteProject(id: string): Promise<void> {
+  await projectsTable.update(id, { deletedAt: Date.now() });
+}
+
+export async function softDeleteProjects(projectIds: string[]): Promise<void> {
+  if (!projectIds.length) return;
+  const now = Date.now();
+  await db.transaction("rw", projectsTable, async () => {
+    for (const id of projectIds) {
+      await projectsTable.update(id, { deletedAt: now });
+    }
+  });
+}
+
+export async function restoreProject(id: string): Promise<void> {
+  await projectsTable.update(id, { deletedAt: null });
+}
+
+export function removeProject(id: string) {
+  return db.transaction(
+    "rw",
+    projectsTable,
+    originalsTable,
+    versionsTable,
+    snapshotsTable,
+    async () => {
+      await projectsTable.delete(id);
+      await originalsTable.delete(id);
+      await versionsTable.where("projectId").equals(id).delete();
+      await snapshotsTable.where("projectId").equals(id).delete();
+    },
+  );
+}
+
+export async function emptyRecycleBin(): Promise<number> {
+  const trashed = await listDeletedProjects();
+  if (!trashed.length) return 0;
+  await db.transaction(
+    "rw",
+    projectsTable,
+    originalsTable,
+    versionsTable,
+    snapshotsTable,
+    async () => {
+      for (const item of trashed) {
+        await projectsTable.delete(item.id);
+        await originalsTable.delete(item.id);
+        await versionsTable.where("projectId").equals(item.id).delete();
+        await snapshotsTable.where("projectId").equals(item.id).delete();
+      }
+    },
+  );
+  return trashed.length;
+}
+
+export async function saveProjectVersion(
+  projectId: string,
+  edit: Edit,
+  label: string,
+  maxKeep = 20,
+): Promise<ProjectVersion> {
+  const entry: ProjectVersion = {
+    id: "ver-" + randomId().slice(0, 12),
+    projectId,
+    label: label.trim().slice(0, 60) || "Checkpoint",
+    created: Date.now(),
+    edit: JSON.parse(JSON.stringify(edit)) as Edit,
+  };
+  await db.transaction("rw", versionsTable, async () => {
+    await versionsTable.add(entry);
+    const existing = await versionsTable
+      .where("projectId")
+      .equals(projectId)
+      .sortBy("created");
+    if (existing.length > maxKeep) {
+      const toRemove = existing.slice(0, existing.length - maxKeep);
+      await versionsTable.bulkDelete(toRemove.map((v) => v.id));
+    }
+  });
+  return entry;
+}
+
+export async function listProjectVersions(
+  projectId: string,
+): Promise<ProjectVersion[]> {
+  const list = await versionsTable
+    .where("projectId")
+    .equals(projectId)
+    .sortBy("created");
+  return list.reverse();
+}
+
+export async function deleteProjectVersion(versionId: string): Promise<void> {
+  await versionsTable.delete(versionId);
+}
+
+export async function listProjectSnapshots(
+  projectId: string,
+): Promise<ProjectSnapshot[]> {
+  const list = await snapshotsTable
+    .where("projectId")
+    .equals(projectId)
+    .sortBy("created");
+  return list.reverse();
+}
+
+export async function saveProjectSnapshot(
+  projectId: string,
+  name: string,
+  edit: Edit,
+): Promise<ProjectSnapshot> {
+  const entry: ProjectSnapshot = {
+    id: "snap-" + randomId().slice(0, 12),
+    projectId,
+    name: name.trim().slice(0, 60) || "Snapshot",
+    created: Date.now(),
+    edit: JSON.parse(JSON.stringify(edit)) as Edit,
+  };
+  await snapshotsTable.add(entry);
+  return entry;
+}
+
+export async function renameProjectSnapshot(
+  id: string,
+  name: string,
+): Promise<void> {
+  const clean = name.trim().slice(0, 60);
+  if (!clean) return;
+  await snapshotsTable.update(id, { name: clean });
+}
+
+export async function deleteProjectSnapshot(id: string): Promise<void> {
+  await snapshotsTable.delete(id);
+}
+
+export type StorageBreakdown = {
+  activeProjectCount: number;
+  trashedProjectCount: number;
+  activeOriginalBytes: number;
+  activeThumbnailBytes: number;
+  trashedBytes: number;
+  presetAndVersionBytes: number;
+  perProject: { id: string; name: string; bytes: number; deleted: boolean }[];
+};
+
+export async function getStorageBreakdown(): Promise<StorageBreakdown> {
+  const [allProjects, allOriginals, allLooks, allVersions, allSnapshots] =
+    await Promise.all([
+      projectsTable.toArray(),
+      originalsTable.toArray(),
+      looks.toArray(),
+      versionsTable.toArray(),
+      snapshotsTable.toArray(),
+    ]);
+
+  const origSizeById = new Map<string, number>();
+  for (const orig of allOriginals) {
+    origSizeById.set(orig.id, orig.source?.size ?? 0);
+  }
+
+  let activeProjectCount = 0;
+  let trashedProjectCount = 0;
+  let activeOriginalBytes = 0;
+  let activeThumbnailBytes = 0;
+  let trashedBytes = 0;
+  const perProject: StorageBreakdown["perProject"] = [];
+
+  for (const p of allProjects) {
+    const origBytes = origSizeById.get(p.id) ?? 0;
+    const thumbBytes = p.thumbnail ? p.thumbnail.length : 0;
+    const total = origBytes + thumbBytes;
+    const deleted = Boolean(p.deletedAt);
+    if (deleted) {
+      trashedProjectCount += 1;
+      trashedBytes += total;
+    } else {
+      activeProjectCount += 1;
+      activeOriginalBytes += origBytes;
+      activeThumbnailBytes += thumbBytes;
+    }
+    perProject.push({ id: p.id, name: p.name, bytes: total, deleted });
+  }
+
+  perProject.sort((a, b) => b.bytes - a.bytes);
+  const presetAndVersionBytes =
+    JSON.stringify(allLooks).length +
+    JSON.stringify(allVersions).length +
+    JSON.stringify(allSnapshots).length;
+
+  return {
+    activeProjectCount,
+    trashedProjectCount,
+    activeOriginalBytes,
+    activeThumbnailBytes,
+    trashedBytes,
+    presetAndVersionBytes,
+    perProject,
+  };
+}
 
 export function thumbnail(image: ImageBitmap | HTMLCanvasElement) {
   const canvas = document.createElement("canvas");
@@ -39,6 +389,7 @@ export function thumbnail(image: ImageBitmap | HTMLCanvasElement) {
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/webp", 0.78);
 }
+
 export async function decodePhoto(source: Blob) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(source.type))
     throw Error("Choose a JPEG, PNG or WebP photo.");
@@ -53,6 +404,7 @@ export async function decodePhoto(source: Blob) {
   }
   return bitmap;
 }
+
 export async function prepare(
   source: Blob,
   name: string,
@@ -61,9 +413,7 @@ export async function prepare(
 ): Promise<Session> {
   const bitmap = await decodePhoto(source);
   try {
-    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
-      n.toString(16).padStart(8, "0"),
-    ).join("");
+    const id = randomId();
     return {
       source,
       project: {
@@ -75,16 +425,21 @@ export async function prepare(
         edit: restored ?? initialEdit(),
         sample,
         thumbnail: thumbnail(restored ? render(bitmap, restored, 360) : bitmap),
+        folderId: null,
+        tags: [],
+        favorite: false,
+        deletedAt: null,
       },
     };
   } finally {
     bitmap.close();
   }
 }
+
 export async function reopen(id: string): Promise<Session> {
-  return db.transaction("r", projects, originals, async () => {
-    const project = await projects.get(id);
-    const original = await originals.get(id);
+  return db.transaction("r", projectsTable, originalsTable, async () => {
+    const project = await projectsTable.get(id);
+    const original = await originalsTable.get(id);
     if (!project || !original || project.version !== 1)
       throw Error("This project is unavailable in this browser.");
     project.edit.adjustments = {
@@ -94,24 +449,26 @@ export async function reopen(id: string): Promise<Session> {
     return { project, source: original.source };
   });
 }
+
 export async function save(session: Session, next: Project) {
   const { id, revision } = next;
   const saved = { ...next, revision: revision + 1, updated: Date.now() };
-  await db.transaction("rw", projects, originals, async () => {
+  await db.transaction("rw", projectsTable, originalsTable, async () => {
     if (!revision) {
-      await originals.add({ id, source: session.source });
-      await projects.add(saved);
+      await originalsTable.add({ id, source: session.source });
+      await projectsTable.add(saved);
     } else {
-      const previous = await projects.get(id);
+      const previous = await projectsTable.get(id);
       if (previous?.revision !== revision)
         throw Error(
           "Project changed in another tab. Export this edit before reopening.",
         );
-      await projects.put(saved);
+      await projectsTable.put(saved);
     }
   });
   return saved;
 }
+
 export function storageError(e: unknown) {
   if (e instanceof Error && e.name === "QuotaExceededError")
     return "Storage full. Free space and retry or export your photo.";
@@ -119,17 +476,14 @@ export function storageError(e: unknown) {
     return e.message;
   return "Local storage unavailable. Retry or export before leaving.";
 }
-export function removeProject(id: string) {
-  return db.transaction("rw", projects, originals, async () => {
-    await projects.delete(id);
-    await originals.delete(id);
-  });
-}
+
 export async function duplicateProject(id: string) {
   const { source, project } = await reopen(id);
   const copyEdit: Edit = JSON.parse(JSON.stringify(project.edit));
   const copyName = (project.name.trim().slice(0, 94) || "Project") + " copy";
   const next = await prepare(source, copyName, false, copyEdit);
+  next.project.folderId = project.folderId ?? null;
+  next.project.tags = Array.isArray(project.tags) ? [...project.tags] : [];
   next.project = await save(next, next.project);
   return next.project;
 }
