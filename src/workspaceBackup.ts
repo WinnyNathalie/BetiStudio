@@ -18,7 +18,7 @@ import type { Look } from "./recipes";
 
 export type WorkspaceConflictMode = "preserve" | "replace";
 
-export type WorkspaceManifest = {
+export type WorkspaceManifest = Resources & {
   schemaVersion: 1 | 2;
   omitted?: string[];
   kind: "beti-workspace-backup";
@@ -34,12 +34,15 @@ export type WorkspaceManifest = {
   snapshots: ProjectSnapshot[];
   looks: Look[];
   favorites: string[];
-  brandKit: BrandKitConfig;
-  prefs: Partial<BetiPrefs>;
 };
 
-import { loadBrandKit, type BrandKitConfig } from "./brand";
-import { loadPrefs, recordBackupGenerated, type BetiPrefs } from "./prefs";
+import {
+  captureResources,
+  resourcePlan,
+  validateResources,
+  type Resources,
+} from "./workspaceResources";
+import { recordBackupGenerated } from "./prefs";
 import {
   assemble,
   checksum,
@@ -85,13 +88,13 @@ function label(v: unknown, max = 256) {
 function time(v: number) {
   return Number.isSafeInteger(v) && v >= 0;
 }
-function index(rows: { id: string }[]) {
+function index(rows: { id: string }[], preset = false) {
   valid(Array.isArray(rows) && rows.length <= 10000);
   const ids = new Set<string>();
   for (const { id } of rows) {
     valid(
       typeof id === "string" &&
-        /^[a-zA-Z0-9_-]{1,128}$/.test(id) &&
+        (preset ? label(id, 128) : /^[a-zA-Z0-9_-]{1,128}$/.test(id)) &&
         !ids.has(id),
       "Invalid or duplicate workspace ID.",
     );
@@ -108,7 +111,7 @@ function validate(m: WorkspaceManifest) {
   );
   const projects = index(m.projects),
     folders = index(m.folders),
-    custom = index(m.looks);
+    custom = index(m.looks, true);
   valid(projects.size <= maxProjects);
   index(m.snapshots);
   index(m.versions);
@@ -272,8 +275,7 @@ export async function buildWorkspaceArchive(
     snapshots,
     looks: presets,
     favorites: favorites.map((x) => x.id),
-    brandKit: loadBrandKit(),
-    prefs: loadPrefs(),
+    ...captureResources(),
     omitted,
   };
   let bytes = 0;
@@ -318,6 +320,7 @@ export async function buildWorkspaceArchive(
     manifest.snapshots = snapshots.filter((v) => !excluded.has(v.projectId));
   }
   validate(manifest);
+  await validateResources(manifest, 2);
   check(o, "Writing manifest");
   let used = 0;
   function encode(row: Project | ProjectSnapshot | ProjectVersion) {
@@ -374,6 +377,7 @@ export async function restoreWorkspaceArchive(
   );
   check(o, "Validating archive");
   const { manifest: m, entries } = await parseWorkspaceArchive(file, o);
+  await validateResources(m, m.schemaVersion);
   const sources = new Map<string, Blob>();
   for (const [i, p] of m.projects.entries()) {
     check(o, "Checking " + p.name, i, m.projects.length);
@@ -390,94 +394,113 @@ export async function restoreWorkspaceArchive(
     snapshots: counts(),
     looks: counts(),
     favorites: counts(),
+    brandKit: counts(),
+    brandKits: counts(),
+    shortcuts: counts(),
+    templates: counts(),
+    prefs: counts(),
   };
   const incompatible = new Set<string>();
-  await db.transaction("rw", tables, async (tx) => {
-    const abort = () => tx.abort();
-    o.signal?.addEventListener("abort", abort, { once: true });
-    try {
-      check(o);
-      async function merge<T extends { id: string; projectId?: string }>(
-        table: Table<T, string>,
-        rows: T[],
-        stats: Counts,
-      ) {
-        for (const [i, row] of rows.entries()) {
-          check(o, "Restoring " + table.name, i, rows.length);
-          const existing = await table.get(row.id);
-          if (existing && existing.projectId !== row.projectId)
-            throw Error("Conflicting parent: " + row.id);
-          if (row.projectId && incompatible.has(row.projectId)) {
-            stats.skipped++;
-            continue;
-          }
-          if (existing && !replace) {
-            stats.preserved++;
-            continue;
-          }
-          await table.put(row);
-          stats[existing ? "replaced" : "imported"]++;
-        }
-      }
-      await merge(foldersTable, m.folders, details.folders);
-      for (const [i, entry] of m.projects.entries()) {
-        check(o, "Restoring " + entry.name, i, m.projects.length);
-        const {
-          id,
-          originalBytes,
-          originalType,
-          originalCrc32,
-          originalFile,
-          ...data
-        } = entry;
-        const old = await projectsTable.get(id),
-          photo = await originalsTable.get(id);
-        valid(!photo || old, "Original ID collision: " + originalFile);
-        if (old) {
-          const same =
-            photo?.source?.size === originalBytes &&
-            photo.source.type === originalType &&
-            (await Dexie.waitFor(
-              checksum(photo.source, o, "Comparing " + entry.name),
-              120000,
-            )) === originalCrc32;
-          if (!same) {
-            incompatible.add(id);
-            if (replace)
-              valid(
-                !(await snapshotsTable.where("projectId").equals(id).count()) &&
-                  !(await versionsTable.where("projectId").equals(id).count()),
-                "Cannot reassign history to a different original.",
-              );
-          }
-          if (!replace) {
-            details.projects.preserved++;
-            continue;
+  const plan = resourcePlan(m, replace, details);
+  try {
+    await db.transaction("rw", tables, async (tx) => {
+      const abort = () => tx.abort();
+      o.signal?.addEventListener("abort", abort, { once: true });
+      try {
+        check(o);
+        async function merge<T extends { id: string; projectId?: string }>(
+          table: Table<T, string>,
+          rows: T[],
+          stats: Counts,
+        ) {
+          for (const [i, row] of rows.entries()) {
+            check(o, "Restoring " + table.name, i, rows.length);
+            const existing = await table.get(row.id);
+            if (existing && existing.projectId !== row.projectId)
+              throw Error("Conflicting parent: " + row.id);
+            if (row.projectId && incompatible.has(row.projectId)) {
+              stats.skipped++;
+              continue;
+            }
+            if (existing && !replace) {
+              stats.preserved++;
+              continue;
+            }
+            await table.put(row);
+            stats[existing ? "replaced" : "imported"]++;
           }
         }
-        await originalsTable.put({ id, source: sources.get(id)! });
-        await projectsTable.put({
-          ...data,
-          id,
-          generation: randomId(),
-          revision: old ? old.revision + 1 : data.revision,
-        });
-        details.projects[old ? "replaced" : "imported"]++;
+        await merge(foldersTable, m.folders, details.folders);
+        for (const [i, entry] of m.projects.entries()) {
+          check(o, "Restoring " + entry.name, i, m.projects.length);
+          const {
+            id,
+            originalBytes,
+            originalType,
+            originalCrc32,
+            originalFile,
+            ...data
+          } = entry;
+          const old = await projectsTable.get(id),
+            photo = await originalsTable.get(id);
+          valid(!photo || old, "Original ID collision: " + originalFile);
+          if (old) {
+            const same =
+              photo?.source?.size === originalBytes &&
+              photo.source.type === originalType &&
+              (await Dexie.waitFor(
+                checksum(photo.source, o, "Comparing " + entry.name),
+                120000,
+              )) === originalCrc32;
+            if (!same) {
+              incompatible.add(id);
+              if (replace)
+                valid(
+                  !(await snapshotsTable
+                    .where("projectId")
+                    .equals(id)
+                    .count()) &&
+                    !(await versionsTable
+                      .where("projectId")
+                      .equals(id)
+                      .count()),
+                  "Cannot reassign history to a different original.",
+                );
+            }
+            if (!replace) {
+              details.projects.preserved++;
+              continue;
+            }
+          }
+          await originalsTable.put({ id, source: sources.get(id)! });
+          await projectsTable.put({
+            ...data,
+            id,
+            generation: randomId(),
+            revision: old ? old.revision + 1 : data.revision,
+          });
+          details.projects[old ? "replaced" : "imported"]++;
+        }
+        if (replace) incompatible.clear();
+        await merge(versionsTable, m.versions, details.versions);
+        await merge(snapshotsTable, m.snapshots, details.snapshots);
+        await merge(looks, m.looks, details.looks);
+        await merge(
+          stars,
+          m.favorites.map((id) => ({ id })),
+          details.favorites,
+        );
+        check(o, "Finishing restore", 1, 1);
+        plan.apply();
+        check(o);
+      } finally {
+        o.signal?.removeEventListener("abort", abort);
       }
-      if (replace) incompatible.clear();
-      await merge(versionsTable, m.versions, details.versions);
-      await merge(snapshotsTable, m.snapshots, details.snapshots);
-      await merge(looks, m.looks, details.looks);
-      await merge(
-        stars,
-        m.favorites.map((id) => ({ id })),
-        details.favorites,
-      );
-      check(o, "Finishing restore", 1, 1);
-    } finally {
-      o.signal?.removeEventListener("abort", abort);
-    }
-  });
+    });
+  } catch (e) {
+    plan.rollback();
+    throw e;
+  }
   const totals = counts();
   for (const c of Object.values(details))
     for (const k of Object.keys(totals) as (keyof Counts)[]) totals[k] += c[k];

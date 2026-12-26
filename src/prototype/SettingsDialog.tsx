@@ -243,6 +243,7 @@ export function SettingsDialog({
       setBreakdown(await getStorageBreakdown());
       onWorkspaceChanged?.();
       setPrefs(loadPrefs());
+      onChangePrefs?.(loadPrefs());
       setNotice(`Workspace records imported ${res.imported}, kept ${res.preserved}, replaced ${res.replaced}, skipped ${res.skipped}, failed ${res.failed}. ${res.omitted.length ? "Partial archive. Excluded projects: "+res.omitted.join(", ") : ""}`);
     } catch (e) {
       setError(

@@ -20,13 +20,13 @@ try {
       });
     }
     const id = await a.evaluate(async () => {
-      const s = await p.prepare(
+      window.s = await window.p.prepare(
         await (await fetch("/icon-192.png")).blob(),
         "Tabs",
         false,
       );
-      s.project = await p.save(s, s.project);
-      return s.project.id;
+      window.s.project = await window.p.save(window.s, window.s.project);
+      return window.s.project.id;
     });
     for (const action of [
       "favorite",
@@ -38,9 +38,9 @@ try {
       "permanent",
     ]) {
       await a.evaluate(async (id) => {
-        window.s = await p.reopen(id);
-        r.saveRecoveryDraft({
-          ...s.project,
+        window.s = await window.p.reopen(id);
+        window.r.saveRecoveryDraft({
+          ...window.s.project,
           projectId: id,
           sessionId: "A",
           updatedAt: Date.now(),
@@ -48,41 +48,45 @@ try {
       }, id);
       await b.evaluate(
         async ({ action, id }) => {
-          r.saveRecoveryDraft({
-            ...(await p.projectsTable.get(id)),
+          window.r.saveRecoveryDraft({
+            ...(await window.p.projectsTable.get(id)),
             projectId: id,
             sessionId: "B",
             updatedAt: Date.now(),
           });
-          r.clearRecoveryDraft(id, "B");
-          if (action === "favorite") await p.toggleProjectFavorite(id);
-          if (action === "tags") await p.updateProjectsTags([id], "tag", "add");
+          window.r.clearRecoveryDraft(id, "B");
+          if (action === "favorite") await window.p.toggleProjectFavorite(id);
+          if (action === "tags")
+            await window.p.updateProjectsTags([id], "tag", "add");
           if (action === "move")
-            await p.moveProjectsToFolder(
+            await window.p.moveProjectsToFolder(
               [id],
-              (await p.createFolder("New")).id,
+              (await window.p.createFolder("New")).id,
             );
           if (action === "folderDelete")
-            await p.deleteFolder((await p.listFolders())[0].id);
+            await window.p.deleteFolder((await window.p.listFolders())[0].id);
           if (action === "delete" || action === "restore")
-            await p.softDeleteProject(id);
-          if (action === "restore") await p.restoreProject(id);
-          if (action === "permanent") await p.removeProject(id);
+            await window.p.softDeleteProject(id);
+          if (action === "restore") await window.p.restoreProject(id);
+          if (action === "permanent") await window.p.removeProject(id);
         },
         { action, id },
       );
-      const before = await b.evaluate((id) => p.projectsTable.get(id), id);
-      await expect(a.evaluate(() => p.save(s, s.project))).rejects.toThrow(
-        /Project changed/,
+      const before = await b.evaluate(
+        (id) => window.p.projectsTable.get(id),
+        id,
       );
-      expect(await b.evaluate((id) => p.projectsTable.get(id), id)).toEqual(
-        before,
-      );
+      await expect(
+        a.evaluate(() => window.p.save(window.s, window.s.project)),
+      ).rejects.toThrow(/Project changed/);
       expect(
-        await b.evaluate((id) => r.loadRecoveryDraft(id)?.sessionId, id),
+        await b.evaluate((id) => window.p.projectsTable.get(id), id),
+      ).toEqual(before);
+      expect(
+        await b.evaluate((id) => window.r.loadRecoveryDraft(id)?.sessionId, id),
       ).toBe("A");
       if (action === "delete")
-        await b.evaluate((id) => p.restoreProject(id), id);
+        await b.evaluate((id) => window.p.restoreProject(id), id);
     }
     console.log(
       "Multi-tab revision, deletion, metadata and draft isolation passed",

@@ -338,5 +338,11 @@ export function decodeEdit(value: unknown): Edit {
     if (editVersion !== 2) throw Error(invalid);
     return validateEdit(rest);
   }
+  if (value && typeof value === "object" && !Array.isArray(value))
+    return validateEdit(
+      Object.fromEntries(
+        Object.entries(value).filter(([, v]) => v !== undefined),
+      ),
+    );
   return validateEdit(value);
 }
