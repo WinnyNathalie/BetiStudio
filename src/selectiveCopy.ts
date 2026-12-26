@@ -1,3 +1,6 @@
+import { decodeEdit } from "./editCodec";
+import { initialEdit } from "./engine";
+import { masksOf } from "./mask";
 import { curveKeys, hslKeys } from "./color";
 import { detailKeys } from "./detail";
 import { defaultFrame, neutral, type Adjustments, type Edit } from "./engine";
@@ -54,6 +57,7 @@ export type SelectiveClipboard = {
   categories: CopyCategory[];
   adjustments: Partial<Adjustments>;
   geometry?: Pick<Edit, "ratio" | "rotation" | "flipX" | "flipY" | "frame">;
+  curves?: Edit["curves"];
   masks?: Edit["masks"];
 };
 
@@ -85,8 +89,10 @@ export function extractSelectiveCopy(
       frame: { ...defaultFrame, ...edit.frame },
     };
   }
-  if (categories.includes("masks") && edit.masks?.length) {
-    payload.masks = JSON.parse(JSON.stringify(edit.masks)) as Edit["masks"];
+  if (categories.includes("curves"))
+    payload.curves = structuredClone(edit.curves);
+  if (categories.includes("masks") && masksOf(edit).length) {
+    payload.masks = JSON.parse(JSON.stringify(masksOf(edit))) as Edit["masks"];
   }
   return payload;
 }
@@ -108,7 +114,29 @@ export function loadSelectiveClipboard(): SelectiveClipboard | null {
     const parsed = JSON.parse(raw) as Partial<SelectiveClipboard>;
     if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.categories))
       return null;
-    return parsed as SelectiveClipboard;
+    const value = parsed as SelectiveClipboard;
+    if (
+      !value.adjustments ||
+      value.categories.some((c) => !COPY_CATEGORIES.some((k) => k.id === c))
+    )
+      return null;
+    for (const c of value.categories) {
+      if (c === "geometry") {
+        if (!value.geometry) return null;
+      } else if (
+        c !== "masks" &&
+        CATEGORY_KEYS[c].some((k) => typeof value.adjustments[k] !== "number")
+      )
+        return null;
+    }
+    decodeEdit({
+      ...initialEdit(),
+      ...value.geometry,
+      adjustments: { ...neutral, ...value.adjustments },
+      masks: value.masks,
+      curves: value.curves,
+    });
+    return value;
   } catch {
     return null;
   }
@@ -119,6 +147,7 @@ export function applySelectivePaste(
   clipboard: SelectiveClipboard,
   categories: CopyCategory[] = clipboard.categories,
 ): Edit {
+  categories = categories.filter((c) => clipboard.categories.includes(c));
   const nextAdj: Adjustments = { ...target.adjustments };
   for (const cat of categories) {
     if (cat === "geometry" || cat === "masks") continue;
@@ -140,7 +169,12 @@ export function applySelectivePaste(
     next.frame = { ...defaultFrame, ...clipboard.geometry.frame };
   }
   if (categories.includes("masks") && clipboard.masks) {
+    delete next.mask;
     next.masks = JSON.parse(JSON.stringify(clipboard.masks)) as Edit["masks"];
   }
-  return next;
+  if (categories.includes("curves")) {
+    if (clipboard.curves) next.curves = structuredClone(clipboard.curves);
+    else delete next.curves;
+  }
+  return decodeEdit(next);
 }

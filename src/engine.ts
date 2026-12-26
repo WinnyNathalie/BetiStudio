@@ -1,3 +1,6 @@
+import { computeColorRangeMask, computeLumaRangeMask } from "./rangeMasks";
+import { buildCustomCurveLut, type CurvePoint } from "./customCurve";
+import type { Channel } from "./color";
 import { type Mask, masksOf, applyMask, rasterMask } from "./mask";
 import { applyDetail } from "./detail";
 import { finishPixels, gradingTable } from "./finishing";
@@ -37,6 +40,7 @@ export const basicNeutral: BasicAdjustments = {
 export type Adjustments = BasicAdjustments & Advanced;
 export const neutral: Adjustments = { ...basicNeutral, ...flatColor };
 export type Edit = {
+  curves?: Partial<Record<Channel, CurvePoint[]>>;
   mask?: Mask;
   masks?: Mask[];
   adjustments: Adjustments;
@@ -247,34 +251,63 @@ export function outputSize(
     height: Math.max(1, Math.round(rect.height * scale)),
   };
 }
-export function validCanvasSize(size: {width: number; height: number} | null) {
+export function validCanvasSize(
+  size: { width: number; height: number } | null,
+) {
   if (!size) return false;
   const { width, height } = size;
-  return Number.isInteger(width) && Number.isInteger(height) &&
-    Math.min(width, height) >= 1 && Math.max(width, height) <= 10000 &&
-    width * height <= 24000000;
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    Math.min(width, height) >= 1 &&
+    Math.max(width, height) <= 10000 &&
+    width * height <= 24000000
+  );
 }
 
-export type PixelPlan = Partial<Pick<Edit,"adjustments"|"perspective"|"retouch"|"denoise"|"lut">>;
+export type PixelPlan = Partial<
+  Pick<
+    Edit,
+    "curves" | "adjustments" | "perspective" | "retouch" | "denoise" | "lut"
+  >
+>;
 
 function pixelPlan(edit: Edit): PixelPlan {
   const plan: PixelPlan = {};
   const { perspective, retouch, adjustments, denoise, lut } = edit;
-  if (perspective && (perspective.vertical || perspective.horizontal || perspective.distortion))
+  if (
+    perspective &&
+    (perspective.vertical || perspective.horizontal || perspective.distortion)
+  )
     plan.perspective = perspective;
+  if (edit.curves && Object.keys(edit.curves).length) plan.curves = edit.curves;
   if (retouch?.length) plan.retouch = retouch;
   if (Object.values(adjustments).some(Boolean)) plan.adjustments = adjustments;
-  if (denoise && (denoise.luminance > 0 || denoise.color > 0)) plan.denoise = denoise;
+  if (denoise && (denoise.luminance > 0 || denoise.color > 0))
+    plan.denoise = denoise;
   if (lut?.enabled && lut.intensity > 0) plan.lut = lut;
   return plan;
 }
 
-export function applyPixelPlan(data: Uint8ClampedArray, width: number, plan: PixelPlan) {
-  if (plan.perspective) applyPerspectivePixels(data,width,plan.perspective);
-  if (plan.retouch) applyRetouchSpots(data,width,plan.retouch);
-  if (plan.adjustments) adjustPixels(data,plan.adjustments,width);
-  if (plan.denoise) applyNoiseReduction(data,width,plan.denoise);
-  if (plan.lut) applyCubeLut(data,plan.lut.lut,plan.lut.intensity);
+export function applyPixelPlan(
+  data: Uint8ClampedArray,
+  width: number,
+  plan: PixelPlan,
+) {
+  if (plan.perspective) applyPerspectivePixels(data, width, plan.perspective);
+  if (plan.retouch) applyRetouchSpots(data, width, plan.retouch);
+  if (plan.adjustments) adjustPixels(data, plan.adjustments, width);
+  if (plan.curves) {
+    const maps = (
+      ["curve", "redCurve", "greenCurve", "blueCurve"] as const
+    ).map((key) => buildCustomCurveLut(plan.curves?.[key] ?? []));
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i + 3])
+        for (let c = 0; c < 3; c++)
+          data[i + c] = maps[c + 1][maps[0][data[i + c]]];
+  }
+  if (plan.denoise) applyNoiseReduction(data, width, plan.denoise);
+  if (plan.lut) applyCubeLut(data, plan.lut.lut, plan.lut.intensity);
 }
 
 function prepareRender(
@@ -318,15 +351,34 @@ function prepareRender(
       for (const [index, mask] of masks.entries()) {
         if (
           mask.hidden ||
-          (!mask.strokes.length && !mask.gradient?.points.length)
+          (!mask.range && !mask.strokes.length && !mask.gradient?.points.length)
         )
           continue;
         const layer = rasterMask(mask, matrix, width, height, scratch);
-        applyMask(
-          pixels.data,
-          layer.getContext("2d")!.getImageData(0, 0, width, height).data,
-          mask,
-        );
+        const layerCtx = layer.getContext("2d")!;
+        const coverage = layerCtx.getImageData(0, 0, width, height);
+        const range = mask.range;
+        if (range || mask.inverted) {
+          const alpha =
+            range &&
+            (range.kind === "Color"
+              ? computeColorRangeMask(pixels.data, {
+                  samples: [range],
+                  ...range,
+                  invert: false,
+                })
+              : computeLumaRangeMask(pixels.data, { ...range, invert: false }));
+          for (let i = 0; i < coverage.data.length; i += 4) {
+            const weight = alpha ? alpha[i / 4] : coverage.data[i + 3];
+            coverage.data[i] = 255;
+            coverage.data[i + 1] = 57;
+            coverage.data[i + 2] = 97;
+            coverage.data[i + 3] = mask.inverted ? 255 - weight : weight;
+          }
+          if (index === selected && preview)
+            layerCtx.putImageData(coverage, 0, 0);
+        }
+        applyMask(pixels.data, coverage.data, mask);
         if (index === selected && preview) {
           preview(matrix, layer);
           scratch = undefined;
@@ -338,7 +390,14 @@ function prepareRender(
     inspect?.(pixels.data);
     return canvas;
   };
-  return { canvas, read, plan, process, finish, needsPixels: write || Boolean(inspect) };
+  return {
+    canvas,
+    read,
+    plan,
+    process,
+    finish,
+    needsPixels: write || Boolean(inspect),
+  };
 }
 
 export function render(
@@ -351,9 +410,19 @@ export function render(
   preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
   selected = -1,
 ): HTMLCanvasElement {
-  const frame = prepareRender(image,edit,maxSide,original,upscale,inspect,preview,selected);
+  const frame = prepareRender(
+    image,
+    edit,
+    maxSide,
+    original,
+    upscale,
+    inspect,
+    preview,
+    selected,
+  );
   const pixels = frame.needsPixels ? frame.read() : undefined;
-  if (pixels && frame.process) applyPixelPlan(pixels.data,frame.canvas.width,frame.plan);
+  if (pixels && frame.process)
+    applyPixelPlan(pixels.data, frame.canvas.width, frame.plan);
   return frame.finish(pixels);
 }
 
@@ -368,10 +437,24 @@ export async function renderPreview(
   selected: number,
 ) {
   client.cancel();
-  const frame = prepareRender(image,edit,maxSide,original,false,inspect,preview,selected);
+  const frame = prepareRender(
+    image,
+    edit,
+    maxSide,
+    original,
+    false,
+    inspect,
+    preview,
+    selected,
+  );
   const pixels = frame.read();
   if (!frame.process) return frame.finish(pixels);
-  const data = await client.run(pixels.data, pixels.width, frame.plan, () => frame.read().data);
+  const data = await client.run(
+    pixels.data,
+    pixels.width,
+    frame.plan,
+    () => frame.read().data,
+  );
   if (!data) {
     frame.canvas.width = 0;
     return null;

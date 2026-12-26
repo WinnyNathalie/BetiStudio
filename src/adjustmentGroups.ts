@@ -42,5 +42,7 @@ export function applyDisabledGroups(
       adjustments[key] = neutral[key];
     }
   }
-  return { ...edit, adjustments };
+  const result = { ...edit, adjustments };
+  if(disabledGroups.has("Tone Curve")) delete result.curves;
+  return result;
 }

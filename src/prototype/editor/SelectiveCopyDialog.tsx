@@ -69,6 +69,7 @@ export function SelectiveCopyDialog({
               <span>{cat.label}</span>
               <input
                 type="checkbox"
+                disabled={mode==="paste"&&!initialCategories.includes(cat.id)}
                 checked={selected.includes(cat.id)}
                 onChange={() => toggle(cat.id)}
               />

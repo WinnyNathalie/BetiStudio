@@ -127,7 +127,7 @@ export function HistorySnapshotsDialog({
             {historyEntries.map((entry, idx) => (
               <div className="version-row" key={entry.at + "-" + idx}>
                 <div>
-                  <strong>{entry.label}</strong>
+                  <strong>{idx ? historyEntries[idx-1].label : "Start of history"}</strong>
                   <small>
                     Step {idx + 1} · {new Date(entry.at).toLocaleTimeString()}
                   </small>
@@ -146,7 +146,7 @@ export function HistorySnapshotsDialog({
             ))}
             <div className="version-row" style={{ borderColor: "#243b55" }}>
               <div>
-                <strong>Current state</strong>
+                <strong>Current state {historyEntries.at(-1)?.label}</strong>
                 <small>
                   Active edit ({redoEntries.length} redo step
                   {redoEntries.length === 1 ? "" : "s"} available)

@@ -5,9 +5,13 @@ import { parseCubeLut } from "../../lut";
 
 export function AdvancedToolsDialog({
   edit,
+  begin,
+  end,
   onChange,
   onClose,
 }: {
+  begin: () => void;
+  end: () => void;
   edit: Edit;
   onChange: (next: Edit, label: string) => void;
   onClose: () => void;
@@ -56,6 +60,12 @@ export function AdvancedToolsDialog({
             Luminance smoothing: {denoise.luminance}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={0}
               max={100}
               value={denoise.luminance}
@@ -74,6 +84,12 @@ export function AdvancedToolsDialog({
             Color noise reduction: {denoise.color}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={0}
               max={100}
               value={denoise.color}
@@ -92,6 +108,12 @@ export function AdvancedToolsDialog({
             Detail preservation: {denoise.detail}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={0}
               max={100}
               value={denoise.detail}
@@ -110,10 +132,26 @@ export function AdvancedToolsDialog({
 
         <section className="settings-card">
           <h3>Perspective &amp; Lens Distortion</h3>
+          <button
+            className="button"
+            onClick={() => {
+              const next = { ...edit };
+              delete next.perspective;
+              onChange(next, "Reset perspective");
+            }}
+          >
+            Reset perspective
+          </button>
           <label>
             Vertical perspective: {perspective.vertical}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={-50}
               max={50}
               value={perspective.vertical}
@@ -135,6 +173,12 @@ export function AdvancedToolsDialog({
             Horizontal perspective: {perspective.horizontal}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={-50}
               max={50}
               value={perspective.horizontal}
@@ -156,6 +200,12 @@ export function AdvancedToolsDialog({
             Lens distortion: {perspective.distortion}
             <input
               type="range"
+              onPointerDown={begin}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onBlur={end}
+              onKeyDown={begin}
+              onKeyUp={end}
               min={-50}
               max={50}
               value={perspective.distortion}
@@ -210,8 +260,14 @@ export function AdvancedToolsDialog({
                 setError("");
                 setNotice("");
                 try {
+                  if (f.size > 8 * 1024 * 1024)
+                    throw Error("LUT file exceeds 8 MB.");
                   const text = await f.text();
-                  const lut = parseCubeLut(text, f.name.replace(/\.cube$/i, ""));
+                  if (!dialog.current?.open) return;
+                  const lut = parseCubeLut(
+                    text,
+                    f.name.replace(/\.cube$/i, ""),
+                  );
                   onChange(
                     {
                       ...edit,
@@ -252,6 +308,12 @@ export function AdvancedToolsDialog({
                 LUT intensity: {edit.lut.intensity}%
                 <input
                   type="range"
+                  onPointerDown={begin}
+                  onPointerUp={end}
+                  onPointerCancel={end}
+                  onBlur={end}
+                  onKeyDown={begin}
+                  onKeyUp={end}
                   min={0}
                   max={100}
                   value={edit.lut.intensity}
@@ -259,7 +321,10 @@ export function AdvancedToolsDialog({
                     onChange(
                       {
                         ...edit,
-                        lut: { ...edit.lut!, intensity: Number(e.target.value) },
+                        lut: {
+                          ...edit.lut!,
+                          intensity: Number(e.target.value),
+                        },
                       },
                       "Adjust LUT intensity",
                     )

@@ -16,6 +16,10 @@ function describeChange(prev: Edit, next: Edit): string {
   if (JSON.stringify(prev.masks) !== JSON.stringify(next.masks))
     return "Update local mask";
 
+  if(prev.curves!==next.curves) return "Custom tone curve";
+  if(prev.perspective!==next.perspective) return "Perspective";
+  if(prev.denoise!==next.denoise) return "Noise reduction";
+  if(prev.lut!==next.lut) return "LUT";
   const changed: AdjustmentKey[] = [];
   for (const key of Object.keys(next.adjustments) as AdjustmentKey[]) {
     if (prev.adjustments[key] !== next.adjustments[key]) {
@@ -149,8 +153,7 @@ export function useEditorHistory(
       if (targetIndex < 0 || targetIndex >= historyEntries.length) return;
       const target = historyEntries[targetIndex];
       const movedToRedo: HistoryEntry[] = [
-        ...historyEntries.slice(targetIndex + 1),
-        { edit: current.current, label: "Current state", at: Date.now() },
+        ...historyEntries.slice(targetIndex).map((entry,i)=>({...entry,edit:historyEntries[targetIndex+i+1]?.edit??current.current})),
       ];
       setHistoryEntries(historyEntries.slice(0, targetIndex));
       setRedoEntries((f) => [...movedToRedo, ...f]);

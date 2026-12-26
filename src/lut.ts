@@ -33,6 +33,7 @@ export function parseCubeLut(
       continue;
     }
     if (line.startsWith("LUT_3D_SIZE")) {
+      if(size||!/^LUT_3D_SIZE\s+\d+$/.test(line))throw Error("Invalid LUT size declaration.");
       const n = Number(line.split(/\s+/)[1]);
       if (!Number.isInteger(n) || n < 2 || n > 65) {
         throw Error("LUT_3D_SIZE must be an integer between 2 and 65.");
@@ -42,19 +43,21 @@ export function parseCubeLut(
     }
     if (line.startsWith("DOMAIN_MIN")) {
       const parts = line.split(/\s+/).slice(1).map(Number);
-      if (parts.length === 3 && parts.every(Number.isFinite)) {
+      if(parts.length!==3||!parts.every(Number.isFinite)) throw Error("Invalid LUT domain.");
+      {
         domainMin = [parts[0], parts[1], parts[2]];
       }
       continue;
     }
     if (line.startsWith("DOMAIN_MAX")) {
       const parts = line.split(/\s+/).slice(1).map(Number);
-      if (parts.length === 3 && parts.every(Number.isFinite)) {
+      if(parts.length!==3||!parts.every(Number.isFinite)) throw Error("Invalid LUT domain.");
+      {
         domainMax = [parts[0], parts[1], parts[2]];
       }
       continue;
     }
-    if (/^[A-Z_]+/.test(line)) continue;
+    if (/^[A-Z_]+/.test(line)) throw Error("Unsupported LUT directive.");
     const nums = line.split(/\s+/).map(Number);
     if (nums.length !== 3 || !nums.every(Number.isFinite)) {
       throw Error("Invalid RGB triple in .cube LUT file.");

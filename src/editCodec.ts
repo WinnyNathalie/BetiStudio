@@ -54,13 +54,53 @@ function numberIn(value: unknown, min: number, max: number) {
 
 function validateMask(value: unknown) {
   const fields = Object.keys(emptyMask);
-  for (const key of ["gradient", "hidden"])
+  for (const key of ["gradient", "hidden", "range", "id", "name", "inverted"])
     if (value && typeof value === "object" && Object.hasOwn(value, key))
       fields.push(key);
   const raw = record(value, fields);
   if (!Array.isArray(raw.strokes) || raw.strokes.length > maxStrokes)
     throw Error(invalid);
   const mask: Mask = { ...emptyMask, strokes: [] };
+  for (const key of ["name", "id"] as const)
+    if (key in raw) {
+      const v = raw[key];
+      if (typeof v !== "string" || !v.trim() || v.length > 80)
+        throw Error(invalid);
+      mask[key] = v;
+    }
+  if ("inverted" in raw) {
+    if (typeof raw.inverted !== "boolean") throw Error(invalid);
+    mask.inverted = raw.inverted;
+  }
+  if ("range" in raw) {
+    if (raw.strokes.length || "gradient" in raw) throw Error(invalid);
+    const color = (raw.range as { kind?: string } | null)?.kind === "Color";
+    const v = record(
+      raw.range,
+      color
+        ? ["kind", "r", "g", "b", "tolerance", "feather"]
+        : ["kind", "minLuma", "maxLuma", "feather"],
+    );
+    if (color)
+      mask.range = {
+        kind: "Color",
+        r: numberIn(v.r, 0, 255),
+        g: numberIn(v.g, 0, 255),
+        b: numberIn(v.b, 0, 255),
+        tolerance: numberIn(v.tolerance, 5, 120),
+        feather: numberIn(v.feather, 0, 60),
+      };
+    else {
+      if (v.kind !== "Luminance") throw Error(invalid);
+      const minLuma = numberIn(v.minLuma, 0, 255);
+      mask.range = {
+        kind: "Luminance",
+        minLuma,
+        maxLuma: numberIn(v.maxLuma, minLuma, 255),
+        feather: numberIn(v.feather, 0, 80),
+      };
+    }
+  }
   for (const key of localKeys)
     mask[key] = numberIn(raw[key], -localControls[key], localControls[key]);
   if ("hidden" in raw) {
@@ -112,7 +152,7 @@ function validateMask(value: unknown) {
 }
 function validateEdit(value: unknown): Edit {
   const names = ["adjustments", "frame", "ratio", "rotation", "flipX", "flipY"];
-  for (const key of ["denoise", "perspective", "lut", "retouch"])
+  for (const key of ["denoise", "perspective", "lut", "retouch", "curves"])
     if (value && typeof value === "object" && Object.hasOwn(value, key))
       names.push(key);
   if (value && typeof value === "object" && Object.hasOwn(value, "mask"))
@@ -127,6 +167,8 @@ function validateEdit(value: unknown): Edit {
     if (!Array.isArray(edit.masks) || edit.masks.length > maxMasks)
       throw Error(invalid);
     masks = edit.masks.map(validateMask);
+    const ids = masks.map((m) => m.id).filter(Boolean);
+    if (new Set(ids).size !== ids.length) throw Error(invalid);
     const strokes = masks.flatMap((m) => m.strokes);
     if (strokes.length > maxStrokes || pointCount(strokes) > maxPoints)
       throw Error(invalid);
@@ -183,6 +225,33 @@ import type { CubeLut } from "./lut";
 
 function advanced(edit: Record<string, unknown>) {
   const result: Partial<Edit> = {};
+  if ("curves" in edit) {
+    const channels = ["curve", "redCurve", "greenCurve", "blueCurve"] as const;
+    const raw = record(
+      edit.curves,
+      channels.filter((k) => Object.hasOwn(edit.curves ?? {}, k)),
+    );
+    result.curves = {};
+    for (const k of channels)
+      if (k in raw) {
+        const list = raw[k];
+        if (!Array.isArray(list) || list.length < 2 || list.length > 32)
+          throw Error(invalid);
+        let previous = -1;
+        result.curves[k] = list.map((item, i) => {
+          const v = record(item, ["x", "y"]);
+          const x = numberIn(v.x, previous + 1, 255);
+          if (
+            !Number.isInteger(x) ||
+            (!i && x !== 0) ||
+            (i === list.length - 1 && x !== 255)
+          )
+            throw Error(invalid);
+          previous = x;
+          return { x, y: numberIn(v.y, 0, 255) };
+        });
+      }
+  }
   if ("denoise" in edit) {
     const d = record(edit.denoise, ["luminance", "color", "detail"]);
     result.denoise = {

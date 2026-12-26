@@ -394,7 +394,7 @@ export function Looks({
                         type="button"
                         className="org-chip"
                         aria-pressed={id === item.id}
-                        onClick={() => setId(item.id)}
+                        onClick={() => choose(item)}
                       >
                         {item.name}
                       </button>
@@ -509,6 +509,7 @@ export function Looks({
                         if (window.confirm("Delete " + selected.name + "?"))
                           void task(async () => {
                             await looks.delete(id);
+                            setRecentIds(removeRecentPreset(id));
                             await stars.delete(id);
                             setId("");
                             setRenaming(false);

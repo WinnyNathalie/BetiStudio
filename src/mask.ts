@@ -22,6 +22,19 @@ export type Mask = Record<LocalKey, number> & {
   strokes: Stroke[];
   gradient?: Gradient;
   hidden?: boolean;
+  id?: string;
+  name?: string;
+  inverted?: boolean;
+  range?:
+    | {
+        kind: "Color";
+        r: number;
+        g: number;
+        b: number;
+        tolerance: number;
+        feather: number;
+      }
+    | { kind: "Luminance"; minLuma: number; maxLuma: number; feather: number };
 };
 export const maxMasks = 12;
 export function masksOf(edit: { mask?: Mask; masks?: Mask[] }) {

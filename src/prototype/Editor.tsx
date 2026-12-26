@@ -1,3 +1,5 @@
+import { sampleCanvasColor } from "../colorInspector";
+import { PointCurve } from "./editor/PointCurve";
 import { createRenderClient } from "../renderClient";
 import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
@@ -24,12 +26,13 @@ import {
 import { eventToCombo, loadShortcuts } from "../shortcuts";
 import type { ProjectSnapshot } from "../projects";
 import { encodeToTargetSize } from "../targetSize";
-import { exportMultiSizeZip, summarizeProfiles, type ExportProfile } from "../multiExport";
-import { formatFilename } from "../fileNaming";
 import {
-  loadRecoveryDraft,
-  type RecoveryDraft,
-} from "../recovery";
+  exportMultiSizeZip,
+  summarizeProfiles,
+  type ExportProfile,
+} from "../multiExport";
+import { formatFilename } from "../fileNaming";
+import { loadRecoveryDraft, type RecoveryDraft } from "../recovery";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -86,7 +89,9 @@ import {
   Sun,
 } from "lucide-react";
 import {
-  geometry, outputSize, validCanvasSize,
+  geometry,
+  outputSize,
+  validCanvasSize,
   defaultFrame,
   type Frame,
   initialEdit,
@@ -210,9 +215,10 @@ export function Editor({
     [versionsOpen, setVersionsOpen] = useState(false),
     [historyOpen, setHistoryOpen] = useState(false),
     [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
-    [compareSnapshot, setCompareSnapshot] = useState<ProjectSnapshot | null>(null),
+    [compareSnapshot, setCompareSnapshot] = useState<ProjectSnapshot | null>(
+      null,
+    ),
     [fullscreen, setFullscreen] = useState(false),
-
     [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
       () => new Set(),
     ),
@@ -234,7 +240,9 @@ export function Editor({
           typeof navigator.share === "function" &&
           typeof navigator.canShare === "function" &&
           navigator.canShare({
-            files: [new File([new Uint8Array(1)], "t.jpg", { type: "image/jpeg" })],
+            files: [
+              new File([new Uint8Array(1)], "t.jpg", { type: "image/jpeg" }),
+            ],
           })
         );
       } catch {
@@ -290,9 +298,39 @@ export function Editor({
   function togglePixels() {
     if (viewport.oneToOne) viewport.reset();
     else if (validCanvasSize(nativeSize)) viewport.inspect();
-    else setError("1:1 inspection requires a crop within 24 MP and 10,000 px per side.");
+    else
+      setError(
+        "1:1 inspection requires a crop within 24 MP and 10,000 px per side.",
+      );
   }
   const brush = useBrush(canvas, commit, edit);
+  const [pick, setPick] = useState<
+    "inspect" | "clone" | "heal" | "range" | null
+  >(null);
+  const [source, setSource] = useState<{ x: number; y: number } | null>(null);
+  const [spot, setSpot] = useState({ radiusPct: 3, opacity: 100, feather: 50 });
+  const [reading, setReading] = useState("");
+  const startPick = (mode: typeof pick) => {
+    setPickingWb(false);
+    setSplitOpen(false);
+    setCompare(false);
+    setSource(null);
+    setPick(mode);
+    if (mode)
+      setToast(
+        mode === "clone" || mode === "heal"
+          ? "Tap source, then tap targets."
+          : "Tap the photo to sample.",
+      );
+  };
+  useEffect(() => {
+    setPick(null);
+    setSource(null);
+  }, [tool]);
+  useEffect(() => {
+    if (!splitOpen) setCompareSnapshot(null);
+  }, [splitOpen]);
+  const tapStart = useRef<{ x: number; y: number } | null>(null);
   const showingOriginal = compare || peek;
   const painting =
     tool === "Brush" &&
@@ -301,6 +339,8 @@ export function Editor({
     !splitOpen &&
     !pickingWb &&
     !spacePan &&
+    !pick &&
+    !brush.controls.mask.range &&
     brush.mode !== "Pan";
   const showMask =
     tool === "Brush" && panel && brush.show && !showingOriginal && !splitOpen;
@@ -359,7 +399,9 @@ export function Editor({
           effectiveEdit,
           previewMaxSide,
           showingOriginal,
-          (pixels) => { if (alive) setTones(histogram(pixels)); },
+          (pixels) => {
+            if (alive) setTones(histogram(pixels));
+          },
           (transform, layer) => {
             nextMatrix = transform;
             overlay = layer;
@@ -485,9 +527,15 @@ export function Editor({
       const s = stage.getBoundingClientRect();
       if (!c.width || !c.height) return;
       // Keep the settled scale while a temporary drag frame is on screen.
-      if (nativeSize && !interacting &&
-          (Math.max(el.width, el.height) !== 720 || Math.max(nativeSize.width, nativeSize.height) <= 720)) {
-        setDisplayZoom(Math.round(c.width * viewport.dpr * 100 / nativeSize.width));
+      if (
+        nativeSize &&
+        !interacting &&
+        (Math.max(el.width, el.height) !== 720 ||
+          Math.max(nativeSize.width, nativeSize.height) <= 720)
+      ) {
+        setDisplayZoom(
+          Math.round((c.width * viewport.dpr * 100) / nativeSize.width),
+        );
       }
       setCanvasBox({
         left: c.left - s.left,
@@ -501,7 +549,20 @@ export function Editor({
     obs.observe(el);
     obs.observe(stage);
     return () => obs.disconnect();
-  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.style.transform, panel, interacting, nativeSize?.width, nativeSize?.height, viewport.dpr, pixelZoom]);
+  }, [
+    bitmap,
+    edit.ratio,
+    edit.rotation,
+    edit.frame.width,
+    edit.frame.height,
+    viewport.style.transform,
+    panel,
+    interacting,
+    nativeSize?.width,
+    nativeSize?.height,
+    viewport.dpr,
+    pixelZoom,
+  ]);
 
   useEffect(() => {
     if (!splitOpen || !canvasBox) return;
@@ -604,7 +665,10 @@ export function Editor({
         pasteEdits();
         return;
       }
-      if (combo === shortcuts.redo || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y")) {
+      if (
+        combo === shortcuts.redo ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y")
+      ) {
         e.preventDefault();
         forward();
         return;
@@ -655,7 +719,10 @@ export function Editor({
       if (alive && out && pending === clean.current && current.current === edit)
         autosave.change({ thumbnail: thumbnail(out) });
     }, 450);
-    return () => { alive = false; clearTimeout(timer); };
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, [edit, bitmap, showingOriginal, session, interacting]);
   const [longEdge, setLongEdge] = useState(1350);
   const uncropped = bitmap
@@ -665,17 +732,24 @@ export function Editor({
         frame: { ...defaultFrame, angle: edit.frame.angle },
       })
     : null;
-  const slackX = crop && uncropped ? Math.max(0, uncropped.width - crop.width) : 0;
-  const slackY = crop && uncropped ? Math.max(0, uncropped.height - crop.height) : 0;
+  const slackX =
+    crop && uncropped ? Math.max(0, uncropped.width - crop.width) : 0;
+  const slackY =
+    crop && uncropped ? Math.max(0, uncropped.height - crop.height) : 0;
   const canReframe =
     tool === "Crop" &&
     !showingOriginal &&
     !splitOpen &&
     !pickingWb &&
-    !pixelZoom && viewport.zoom === 100 &&
+    !pick &&
+    !pixelZoom &&
+    viewport.zoom === 100 &&
     (slackX > 0.5 || slackY > 0.5);
   const { limit, baseOutput, output, invalid } = exportPlan(
-    crop, size, longEdge, frameStyle,
+    crop,
+    size,
+    longEdge,
+    frameStyle,
   );
   const { exportPreviewUrl, estimatedBytes } = useExportPreview({
     exportOpen,
@@ -815,7 +889,13 @@ export function Editor({
     const brand = applyBrand && hasBrandContent(brandKit) ? brandKit : null;
     const logo = await exportLogo(brand, logoImage);
     if (exportToken.current !== token) return null;
-    const rendered = render(bitmap, effectiveEdit, limit, false, size === "custom");
+    const rendered = render(
+      bitmap,
+      effectiveEdit,
+      limit,
+      false,
+      size === "custom",
+    );
     if (exportToken.current !== token) return null;
     setExportProgress("Composing frame & watermark…");
     const out = composeExportCanvas(rendered, {
@@ -878,15 +958,21 @@ export function Editor({
         format,
         quality,
         targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
-        namingTemplate: customFilename || filename.includes("{")
-          ? filename
-          : "{project}-{width}x{height}",
+        namingTemplate:
+          customFilename || filename.includes("{")
+            ? filename
+            : "{project}-{width}x{height}",
         brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
         logoImage,
         signal: abort.signal,
         onProgress: (lbl) => setExportProgress(lbl),
       });
-      if (exportToken.current !== token || abort.signal.aborted || res.cancelled) return;
+      if (
+        exportToken.current !== token ||
+        abort.signal.aborted ||
+        res.cancelled
+      )
+        return;
       const summary = summarizeProfiles(res.results);
       if (!res.blob) {
         setExportProgress(summary);
@@ -898,7 +984,7 @@ export function Editor({
       a.download = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      if (res.failed.length || res.results.some(r => r.exceedsTarget)) {
+      if (res.failed.length || res.results.some((r) => r.exceedsTarget)) {
         setExportProgress(summary);
       } else {
         setToast(summary);
@@ -906,7 +992,9 @@ export function Editor({
       }
     } catch (e) {
       if (exportToken.current === token) {
-        setExportProgress(e instanceof Error ? e.message : "Multi-size export failed.");
+        setExportProgress(
+          e instanceof Error ? e.message : "Multi-size export failed.",
+        );
       }
     } finally {
       if (exportToken.current === token) {
@@ -976,7 +1064,8 @@ export function Editor({
   const modeModified: Record<(typeof colorModes)[number], boolean> = {
     Basic: fields.Color.some((k) => edit.adjustments[k] !== 0),
     HSL: hslKeys.some((k) => edit.adjustments[k] !== 0),
-    "Tone Curve": curveKeys.some((k) => edit.adjustments[k] !== 0),
+    "Tone Curve":
+      !!edit.curves || curveKeys.some((k) => edit.adjustments[k] !== 0),
     Grading: gradingKeys.some((k) => edit.adjustments[k] !== 0),
     Effects: effectKeys.some((k) => edit.adjustments[k] !== 0),
   };
@@ -1037,11 +1126,23 @@ export function Editor({
       const dy = ((e.clientY - active.y) / rect.height) * crop.height;
       const nextX =
         slackX > 0.5
-          ? Math.max(0, Math.min(100, Math.round((active.fx - (dx / slackX) * 100) * 10) / 10))
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round((active.fx - (dx / slackX) * 100) * 10) / 10,
+              ),
+            )
           : active.fx;
       const nextY =
         slackY > 0.5
-          ? Math.max(0, Math.min(100, Math.round((active.fy - (dy / slackY) * 100) * 10) / 10))
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round((active.fy - (dy / slackY) * 100) * 10) / 10,
+              ),
+            )
           : active.fy;
       update({
         ...current.current,
@@ -1097,6 +1198,13 @@ export function Editor({
         flipX: false,
         flipY: false,
       });
+      return;
+    }
+    if (tool === "Color" && mode === "Tone Curve" && edit.curves) {
+      const next = { ...edit, adjustments: { ...edit.adjustments } };
+      delete next.curves;
+      for (const key of curveKeys) next.adjustments[key] = 0;
+      commit(next);
       return;
     }
     resetFields(
@@ -1247,7 +1355,83 @@ export function Editor({
             data-painting={painting}
             {...(pickingWb ? {} : canReframe ? cropEvents : viewport.events)}
             {...(painting ? brush.events : {})}
+            onPointerDownCapture={(e) => {
+              tapStart.current = { x: e.clientX, y: e.clientY };
+            }}
             onClick={(e) => {
+              if (
+                pick &&
+                !showingOriginal &&
+                !splitOpen &&
+                canvas.current &&
+                !pickingWb
+              ) {
+                if (
+                  !tapStart.current ||
+                  Math.hypot(
+                    tapStart.current.x - e.clientX,
+                    tapStart.current.y - e.clientY,
+                  ) > 5
+                )
+                  return;
+                const box = canvas.current.getBoundingClientRect();
+                const x = (e.clientX - box.left) / box.width,
+                  y = (e.clientY - box.top) / box.height;
+                if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
+                if (pick === "inspect" || pick === "range") {
+                  const pending = clean.current;
+                  void pending
+                    ?.then((out) => {
+                      if (!out || pending !== clean.current) return;
+                      const c = sampleCanvasColor(
+                        out,
+                        Math.floor(x * out.width),
+                        Math.floor(y * out.height),
+                        0,
+                      );
+                      if (!c) {
+                        setToast("Transparent pixel");
+                        return;
+                      }
+                      const { r, g, b, hex } = c;
+                      setReading(hex + " RGB (" + [r, g, b].join(", ") + ")");
+                      setToast(hex + " RGB (" + [r, g, b].join(", ") + ")");
+                      if (pick === "range") {
+                        brush.controls.insert({
+                          kind: "Color",
+                          r,
+                          g,
+                          b,
+                          tolerance: 35,
+                          feather: 15,
+                        });
+                        setPick(null);
+                      }
+                    })
+                    .catch(() => setToast("Preview unavailable"));
+                } else if (!source) setSource({ x, y });
+                else if ((edit.retouch?.length ?? 0) < 1000)
+                  commit(
+                    {
+                      ...edit,
+                      retouch: [
+                        ...(edit.retouch ?? []),
+                        {
+                          ...spot,
+                          id: crypto.randomUUID(),
+                          mode: pick,
+                          sourceX: source.x,
+                          sourceY: source.y,
+                          targetX: x,
+                          targetY: y,
+                        },
+                      ],
+                    },
+                    pick === "clone" ? "Clone spot" : "Heal spot",
+                  );
+                else setToast("Spot limit reached");
+                return;
+              }
               if (!pickingWb || !bitmap || !canvas.current || !matrix.current)
                 return;
               const rect = canvas.current.getBoundingClientRect();
@@ -1262,7 +1446,9 @@ export function Editor({
                 ((e.clientX - rect.left) * canvas.current.width) / rect.width;
               const cy =
                 ((e.clientY - rect.top) * canvas.current.height) / rect.height;
-              const pt = matrix.current.inverse().transformPoint({ x: cx, y: cy });
+              const pt = matrix.current
+                .inverse()
+                .transformPoint({ x: cx, y: cy });
               const solved = sampleBitmapNeutral(bitmap, pt.x, pt.y);
               if (!solved) {
                 setWbNotice(
@@ -1317,12 +1503,29 @@ export function Editor({
               aria-label="Edited photo preview"
               style={viewport.style}
             />
+            {pick && source && canvasBox && (
+              <span
+                aria-label="Spot source"
+                style={{
+                  position: "absolute",
+                  pointerEvents: "none",
+                  width: 14,
+                  height: 14,
+                  border: "2px solid white",
+                  boxShadow: "0 0 0 1px black",
+                  borderRadius: "50%",
+                  left: canvasBox.left + source.x * canvasBox.width - 7,
+                  top: canvasBox.top + source.y * canvasBox.height - 7,
+                }}
+              />
+            )}
             {tool === "Crop" &&
               bitmap &&
               !showingOriginal &&
               !splitOpen &&
               canvasBox &&
-              !pixelZoom && viewport.zoom === 100 && (
+              !pixelZoom &&
+              viewport.zoom === 100 && (
                 <div
                   className="crop-overlay"
                   aria-hidden="true"
@@ -1432,23 +1635,20 @@ export function Editor({
                   ))}
                 </div>
               )}
-            {painting &&
-              brushCursor &&
-              !brush.controls.mask.gradient && (
-                <span
-                  className={
-                    "brush-cursor" +
-                    (brush.mode === "Erase" ? " is-erase" : "")
-                  }
-                  aria-hidden="true"
-                  style={{
-                    left: brushCursor.x,
-                    top: brushCursor.y,
-                    width: brushCursor.diameter,
-                    height: brushCursor.diameter,
-                  }}
-                />
-              )}
+            {painting && brushCursor && !brush.controls.mask.gradient && (
+              <span
+                className={
+                  "brush-cursor" + (brush.mode === "Erase" ? " is-erase" : "")
+                }
+                aria-hidden="true"
+                style={{
+                  left: brushCursor.x,
+                  top: brushCursor.y,
+                  width: brushCursor.diameter,
+                  height: brushCursor.diameter,
+                }}
+              />
+            )}
             {showingOriginal && (
               <span className="original-badge">Original color</span>
             )}
@@ -1478,14 +1678,25 @@ export function Editor({
               <IconButton label="Zoom out" onClick={() => viewport.step(-0.25)}>
                 <Minus size={15} />
               </IconButton>
-              <span>{pixelZoom ? viewport.zoom + "%" : displayZoom === null ? "Fit" : displayZoom + "%"}</span>
+              <span>
+                {pixelZoom
+                  ? viewport.zoom + "%"
+                  : displayZoom === null
+                    ? "Fit"
+                    : displayZoom + "%"}
+              </span>
               <IconButton label="Zoom in" onClick={() => viewport.step(0.25)}>
                 <Plus size={15} />
               </IconButton>
               <button
                 type="button"
                 className={"icon-btn" + (viewport.oneToOne ? " pressed" : "")}
-                style={{ width: "auto", padding: "0 6px", fontSize: 11, fontWeight: 700 }}
+                style={{
+                  width: "auto",
+                  padding: "0 6px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
                 aria-pressed={viewport.oneToOne}
                 title="True 1:1 pixel inspection (1)"
                 onClick={togglePixels}
@@ -1590,7 +1801,9 @@ export function Editor({
                 <div className="wb-bar">
                   <button
                     type="button"
-                    className={"button wb-picker" + (pickingWb ? " pressed" : "")}
+                    className={
+                      "button wb-picker" + (pickingWb ? " pressed" : "")
+                    }
                     aria-pressed={pickingWb}
                     disabled={!bitmap}
                     onClick={() => {
@@ -1618,6 +1831,7 @@ export function Editor({
               )}
               {tool === "Brush" ? (
                 <BrushPanel
+                  pickColor={() => startPick("range")}
                   controls={brush.controls}
                   begin={begin}
                   end={end}
@@ -1664,10 +1878,8 @@ export function Editor({
                     )}
                     {edit.ratio === "free" &&
                       frameControl("height", "Height (%)", 5)}
-                    {slackX > 0.5 &&
-                      frameControl("x", "Horizontal position")}
-                    {slackY > 0.5 &&
-                      frameControl("y", "Vertical position")}
+                    {slackX > 0.5 && frameControl("x", "Horizontal position")}
+                    {slackY > 0.5 && frameControl("y", "Vertical position")}
                   </div>
                   <div className="geometry">
                     <button
@@ -1749,120 +1961,182 @@ export function Editor({
                           className="adjust"
                           data-modified={modified || undefined}
                         >
-                        <div className="adjust-head">
-                          <label
-                            htmlFor={key}
-                            onDoubleClick={() => resetValue(key)}
-                          >
-                            {label(key)}
-                          </label>
-                          <div>
-                            <input
-                              type="number"
-                              aria-label={`${label(key)} value`}
-                              min={
-                                key === "exposure"
-                                  ? -3
-                                  : key === "sharpening"
-                                    ? 0
-                                    : -100
-                              }
-                              max={key === "exposure" ? 3 : 100}
-                              step={key === "exposure" ? 0.05 : 1}
-                              value={edit.adjustments[key]}
-                              onFocus={begin}
-                              onBlur={end}
-                              onChange={(e) =>
-                                setValue(
-                                  key,
-                                  Math.max(
-                                    key === "exposure"
-                                      ? -3
-                                      : key === "sharpening"
-                                        ? 0
-                                        : -100,
-                                    Math.min(
-                                      key === "exposure" ? 3 : 100,
-                                      Number(e.target.value),
-                                    ),
-                                  ),
-                                )
-                              }
-                            />
-                            <button
-                              className="mini-reset"
-                              aria-label={`Reset ${label(key)}`}
-                              onClick={() => resetValue(key)}
+                          <div className="adjust-head">
+                            <label
+                              htmlFor={key}
+                              onDoubleClick={() => resetValue(key)}
                             >
-                              <RotateCcw size={13} aria-hidden="true" />
-                            </button>
+                              {label(key)}
+                            </label>
+                            <div>
+                              <input
+                                type="number"
+                                aria-label={`${label(key)} value`}
+                                min={
+                                  key === "exposure"
+                                    ? -3
+                                    : key === "sharpening"
+                                      ? 0
+                                      : -100
+                                }
+                                max={key === "exposure" ? 3 : 100}
+                                step={key === "exposure" ? 0.05 : 1}
+                                value={edit.adjustments[key]}
+                                onFocus={begin}
+                                onBlur={end}
+                                onChange={(e) =>
+                                  setValue(
+                                    key,
+                                    Math.max(
+                                      key === "exposure"
+                                        ? -3
+                                        : key === "sharpening"
+                                          ? 0
+                                          : -100,
+                                      Math.min(
+                                        key === "exposure" ? 3 : 100,
+                                        Number(e.target.value),
+                                      ),
+                                    ),
+                                  )
+                                }
+                              />
+                              <button
+                                className="mini-reset"
+                                aria-label={`Reset ${label(key)}`}
+                                onClick={() => resetValue(key)}
+                              >
+                                <RotateCcw size={13} aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                        <input
-                          id={key}
-                          type="range"
-                          min={
-                            key === "exposure"
-                              ? -3
-                              : key === "sharpening"
-                                ? 0
-                                : -100
-                          }
-                          max={key === "exposure" ? 3 : 100}
-                          step={key === "exposure" ? 0.05 : 1}
-                          value={edit.adjustments[key]}
-                          onDoubleClick={() => resetValue(key)}
-                          onPointerDown={begin}
-                          onPointerUp={end}
-                          onPointerCancel={end}
-                          onKeyDown={begin}
-                          onKeyUp={end}
-                          onBlur={end}
-                          onWheel={(e) => {
-                            if (document.activeElement !== e.currentTarget)
-                              return;
-                            e.preventDefault();
-                            const baseStep = key === "exposure" ? 0.05 : 1;
-                            const step = e.shiftKey ? baseStep : baseStep * 2;
-                            const minVal =
+                          <input
+                            id={key}
+                            type="range"
+                            min={
                               key === "exposure"
                                 ? -3
                                 : key === "sharpening"
                                   ? 0
-                                  : -100;
-                            const maxVal = key === "exposure" ? 3 : 100;
-                            const dir = e.deltaY < 0 ? 1 : -1;
-                            const nextVal = Math.max(
-                              minVal,
-                              Math.min(
-                                maxVal,
-                                Number(
-                                  (edit.adjustments[key] + dir * step).toFixed(
-                                    2,
+                                  : -100
+                            }
+                            max={key === "exposure" ? 3 : 100}
+                            step={key === "exposure" ? 0.05 : 1}
+                            value={edit.adjustments[key]}
+                            onDoubleClick={() => resetValue(key)}
+                            onPointerDown={begin}
+                            onPointerUp={end}
+                            onPointerCancel={end}
+                            onKeyDown={begin}
+                            onKeyUp={end}
+                            onBlur={end}
+                            onWheel={(e) => {
+                              if (document.activeElement !== e.currentTarget)
+                                return;
+                              e.preventDefault();
+                              const baseStep = key === "exposure" ? 0.05 : 1;
+                              const step = e.shiftKey ? baseStep : baseStep * 2;
+                              const minVal =
+                                key === "exposure"
+                                  ? -3
+                                  : key === "sharpening"
+                                    ? 0
+                                    : -100;
+                              const maxVal = key === "exposure" ? 3 : 100;
+                              const dir = e.deltaY < 0 ? 1 : -1;
+                              const nextVal = Math.max(
+                                minVal,
+                                Math.min(
+                                  maxVal,
+                                  Number(
+                                    (
+                                      edit.adjustments[key] +
+                                      dir * step
+                                    ).toFixed(2),
                                   ),
                                 ),
-                              ),
-                            );
-                            commit({
-                              ...current.current,
-                              adjustments: {
-                                ...current.current.adjustments,
-                                [key]: nextVal,
-                              },
-                            });
-                          }}
-                          onChange={(e) =>
-                            setValue(key, Number(e.target.value))
-                          }
-                        />
+                              );
+                              commit({
+                                ...current.current,
+                                adjustments: {
+                                  ...current.current.adjustments,
+                                  [key]: nextVal,
+                                },
+                              });
+                            }}
+                            onChange={(e) =>
+                              setValue(key, Number(e.target.value))
+                            }
+                          />
                         </div>
                       </div>
                     );
                   })}
                 </div>
               )}
+              {tool === "Color" && mode === "Tone Curve" && (
+                <PointCurve
+                  edit={edit}
+                  begin={begin}
+                  end={end}
+                  commit={commit}
+                  change={update}
+                />
+              )}
+              {pick && (
+                <div className="quick-edit-actions">
+                  <button onClick={() => startPick(null)}>Done sampling</button>
+                </div>
+              )}
               <details className="backup-option" style={{ marginTop: 12 }}>
                 <summary>More studio tools</summary>
+                <div className="quick-edit-actions">
+                  {(["inspect", "heal", "clone"] as const).map((m) => (
+                    <button
+                      key={m}
+                      aria-pressed={pick === m}
+                      onClick={() => startPick(m)}
+                    >
+                      {
+                        {
+                          inspect: "Inspect color",
+                          heal: "Heal spot",
+                          clone: "Clone stamp",
+                        }[m]
+                      }
+                    </button>
+                  ))}
+                </div>
+                {reading && <output>Rendered pixel {reading}</output>}
+                {(pick === "clone" || pick === "heal") && (
+                  <>
+                    <p>
+                      {source
+                        ? "Tap targets or drag to pan."
+                        : "Tap a source on the photo."}
+                    </p>
+                    <button className="button" onClick={() => setSource(null)}>
+                      Reselect source
+                    </button>
+                    {(["radiusPct", "opacity", "feather"] as const).map((k) => (
+                      <label key={k}>
+                        {k === "radiusPct" ? "Radius" : k} {spot[k]}%
+                        <input
+                          type="range"
+                          min={
+                            k === "radiusPct" ? 0.5 : k === "opacity" ? 10 : 0
+                          }
+                          max={k === "radiusPct" ? 15 : 100}
+                          step={k === "radiusPct" ? 0.5 : 1}
+                          value={spot[k]}
+                          onChange={(e) =>
+                            setSpot({ ...spot, [k]: +e.target.value })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </>
+                )}
                 <div className="quick-edit-actions" style={{ marginTop: 6 }}>
                   <button
                     type="button"
@@ -1879,16 +2153,10 @@ export function Editor({
                   </button>
                 </div>
                 <div className="quick-edit-actions">
-                  <button
-                    type="button"
-                    onClick={() => setHistoryOpen(true)}
-                  >
+                  <button type="button" onClick={() => setHistoryOpen(true)}>
                     History &amp; Snapshots
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setVersionsOpen(true)}
-                  >
+                  <button type="button" onClick={() => setVersionsOpen(true)}>
                     Checkpoints
                   </button>
                 </div>
@@ -1968,7 +2236,11 @@ export function Editor({
       {advancedToolsOpen && (
         <AdvancedToolsDialog
           edit={current.current}
-          onChange={(next, lbl) => commit(next, lbl)}
+          begin={begin}
+          end={end}
+          onChange={(next, lbl) =>
+            interacting ? update(next) : commit(next, lbl)
+          }
           onClose={() => setAdvancedToolsOpen(false)}
         />
       )}
@@ -1987,6 +2259,7 @@ export function Editor({
           }}
           onCompareSnapshot={(snap) => {
             setCompareSnapshot(snap);
+            if (!snap) setSplitOpen(false);
             if (snap) {
               setSplitOpen(true);
               setCompare(false);
@@ -2002,13 +2275,23 @@ export function Editor({
           initialCategories={
             selectiveMode === "paste"
               ? (loadSelectiveClipboard()?.categories ?? ["light", "color"])
-              : ["light", "whiteBalance", "color", "hsl", "curves", "grading", "effects"]
+              : [
+                  "light",
+                  "whiteBalance",
+                  "color",
+                  "hsl",
+                  "curves",
+                  "grading",
+                  "effects",
+                ]
           }
           onConfirm={(cats: CopyCategory[]) => {
             if (selectiveMode === "copy") {
               const payload = extractSelectiveCopy(current.current, cats);
               saveSelectiveClipboard(payload);
-              setToast(`Copied ${cats.length} group${cats.length === 1 ? "" : "s"}`);
+              setToast(
+                `Copied ${cats.length} group${cats.length === 1 ? "" : "s"}`,
+              );
             } else {
               const clip = loadSelectiveClipboard();
               if (!clip) return;
@@ -2016,7 +2299,9 @@ export function Editor({
                 applySelectivePaste(current.current, clip, cats),
                 `Selective paste (${cats.length} groups)`,
               );
-              setToast(`Pasted ${cats.length} group${cats.length === 1 ? "" : "s"}`);
+              setToast(
+                `Pasted ${cats.length} group${cats.length === 1 ? "" : "s"}`,
+              );
             }
           }}
           onClose={() => setSelectiveMode(null)}
@@ -2064,8 +2349,8 @@ export function Editor({
           estimatedBytes={estimatedBytes}
           enlarged={Boolean(
             crop &&
-              size === "custom" &&
-              longEdge > Math.max(crop.width, crop.height),
+            size === "custom" &&
+            longEdge > Math.max(crop.width, crop.height),
           )}
           busy={busy}
           progressLabel={exportProgress || error}
