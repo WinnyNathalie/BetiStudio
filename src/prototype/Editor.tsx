@@ -21,6 +21,9 @@ import {
 } from "../selectiveCopy";
 import { eventToCombo, loadShortcuts } from "../shortcuts";
 import type { ProjectSnapshot } from "../projects";
+import { encodeToTargetSize } from "../targetSize";
+import { exportMultiSizeZip, type ExportProfile } from "../multiExport";
+import { formatFilename } from "../fileNaming";
 import {
   clearRecoveryDraft,
   loadRecoveryDraft,
@@ -195,6 +198,7 @@ export function Editor({
     }),
     [frameStyle, setFrameStyle] = useState<FrameStyle>("none"),
     [matteColor, setMatteColor] = useState<MatteColor>("linen"),
+    [targetSizeKB, setTargetSizeKB] = useState<number>(0),
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
@@ -790,9 +794,14 @@ export function Editor({
     });
     if (exportToken.current !== token) return null;
     setExportProgress("Encoding file…");
-    const blob = await new Promise<Blob | null>((r) =>
-      out.toBlob(r, format, quality / 100),
+    const encoded = await encodeToTargetSize(
+      out,
+      format,
+      quality / 100,
+      targetSizeKB > 0 ? targetSizeKB * 1024 : null,
     );
+    const outW = out.width;
+    const outH = out.height;
     // Release intermediate canvas backing store promptly.
     if (out !== rendered) {
       out.width = 0;
@@ -801,12 +810,68 @@ export function Editor({
     rendered.width = 0;
     rendered.height = 0;
     if (exportToken.current !== token) return null;
-    if (!blob || blob.type !== format)
-      throw Error("This browser cannot export the selected format.");
+    if (encoded.note) setToast(encoded.note);
     const ext =
       format === "image/jpeg" ? "jpg" : format === "image/png" ? "png" : "webp";
-    const safeName = `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
-    return { blob, safeName };
+    const safeName = filename.includes("{")
+      ? formatFilename(
+          filename,
+          {
+            original: name,
+            project: name,
+            width: outW,
+            height: outH,
+            ratio: edit.ratio,
+            brand: brandKit.text,
+            format: ext,
+          },
+          ext,
+        )
+      : `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
+    return { blob: encoded.blob, safeName };
+  }
+  async function handleExportMultiSize(profiles: ExportProfile[]) {
+    if (!bitmap || busy || !profiles.length) return;
+    const token = ++exportToken.current;
+    setBusy(true);
+    setError("");
+    const abort = new AbortController();
+    try {
+      const res = await exportMultiSizeZip({
+        bitmap,
+        edit: effectiveEdit,
+        projectName: name.trim() || "betistudio",
+        profiles,
+        format,
+        quality,
+        targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
+        namingTemplate: filename.includes("{")
+          ? filename
+          : "{project}-{width}x{height}",
+        brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
+        logoImage,
+        signal: abort.signal,
+        onProgress: (lbl) => setExportProgress(lbl),
+      });
+      if (exportToken.current !== token) return;
+      const url = URL.createObjectURL(res.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setToast(`Exported ${res.exported} size profiles`);
+      setExportOpen(false);
+    } catch (e) {
+      if (exportToken.current === token) {
+        setError(e instanceof Error ? e.message : "Multi-size export failed.");
+      }
+    } finally {
+      if (exportToken.current === token) {
+        setBusy(false);
+        setExportProgress("");
+      }
+    }
   }
   async function exportPhoto() {
     if (!bitmap || invalid || busy) return;
@@ -1931,6 +1996,9 @@ export function Editor({
           busy={busy}
           progressLabel={exportProgress}
           canShareFiles={canShareFiles}
+          targetSizeKB={targetSizeKB}
+          onTargetSizeKBChange={setTargetSizeKB}
+          onExportMultiSize={(profiles) => void handleExportMultiSize(profiles)}
           onClose={() => setExportOpen(false)}
           onCancelExport={cancelExport}
           onBackup={() => void backup()}

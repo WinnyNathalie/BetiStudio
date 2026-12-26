@@ -17,7 +17,7 @@ Last updated: 2026-12-26
 | Phase 02 Architecture & Performance | `refactor/phase-02-performance` | Complete | Modularized Editor into `src/prototype/editor/*`, LUT + hoisted engine (1.68x-2.47x faster full render, 8.99x faster interactive drag), worker client, cancelable export, removed legacy `src/main.tsx`/`src/style.css`, benchmarked in `docs/performance/PHASE_02_BENCHMARK.md` |
 | Phase 03 Data Safety | `feature/phase-03-data-safety` | Complete | Dexie v3 migration, folders, tags/favorites, recycle bin, bulk actions, `.betiworkspace` backup with CRC32, storage manager, crash recovery drafts, backup reminders, version checkpoints |
 | Phase 04 Editing Experience | `feature/phase-04-editing-experience` | Complete | History panel, snapshots, snapshot compare, fullscreen, selective copy/paste, 1:1 pixel zoom, focused wheel adjust, group bypass, recent presets, custom shortcuts |
-| Phase 05 Batch & Export | `feature/phase-05-batch-export` | In progress | Batch watermark, batch framing, multi-size ZIP export, target file size, smart naming |
-| Phase 06 Product & Branding | `feature/phase-06-product-branding` | Pending | Template builder, text overlay, multi brand kits, background cleanup, alignment, brand palette |
+| Phase 05 Batch & Export | `feature/phase-05-batch-export` | Complete | Batch watermark, batch framing, multi-size ZIP profiles, adaptive target file size, smart file naming tokens |
+| Phase 06 Product & Branding | `feature/phase-06-product-branding` | In progress | Template builder, text overlay, multi brand kits, background cleanup, alignment, brand palette |
 | Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | Pending | Noise reduction, heal, clone, perspective, color/luma masks, mask mgmt, RGB histogram, color picker, LUT, custom curve points, fine rotation |
 | Phase 08 Local AI | `feature/phase-08-local-ai` | Pending | Feasibility review and opt-in local capabilities |

@@ -8,6 +8,16 @@ import {
   type Settings,
   type Result,
 } from "../batch";
+import {
+  composeExportCanvas,
+  hasBrandContent,
+  loadBrandKit,
+  type BrandKitConfig,
+  type FrameStyle,
+  type MatteColor,
+} from "../brand";
+import { useLogoImage } from "./BrandKitDialog";
+import { formatFilename } from "../fileNaming";
 import { decodePhoto, type Project } from "../projects";
 import { render, type Edit } from "../engine";
 import { parseRecipe } from "../recipes";
@@ -17,9 +27,17 @@ import "./batch.css";
 function BatchPreview({
   photo,
   settings,
+  frameStyle,
+  matteColor,
+  brand,
+  logoImage,
 }: {
   photo: Photo;
   settings?: Settings;
+  frameStyle?: FrameStyle;
+  matteColor?: MatteColor;
+  brand?: BrandKitConfig | null;
+  logoImage?: HTMLImageElement | null;
 }) {
   const [before, setBefore] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,7 +68,18 @@ function BatchPreview({
       try {
         const edit =
           before || !settings ? data.edit : applyBatch(data.edit, settings);
-        const out = render(data.bitmap, edit, 640);
+        const rendered = render(data.bitmap, edit, 640);
+        const out =
+          !before &&
+          ((frameStyle && frameStyle !== "none") ||
+            (brand && hasBrandContent(brand)))
+            ? composeExportCanvas(rendered, {
+                frameStyle: frameStyle ?? "none",
+                matteColor: matteColor ?? "linen",
+                brand: brand ?? null,
+                logoImage: logoImage ?? null,
+              })
+            : rendered;
         target.width = out.width;
         target.height = out.height;
         target.getContext("2d")?.drawImage(out, 0, 0);
@@ -59,7 +88,7 @@ function BatchPreview({
       }
     }, 70);
     return () => clearTimeout(timer);
-  }, [data, settings, before]);
+  }, [data, settings, before, frameStyle, matteColor, brand, logoImage]);
   if (error) return <p role="alert">{error}</p>;
   return (
     <div className="batch-preview">
@@ -106,6 +135,12 @@ export function Batch({
   const [saved, setSaved] = useState(false);
   const [started, setStarted] = useState(false);
   const [size, setSize] = useState("2048");
+  const [frameStyle, setFrameStyle] = useState<FrameStyle>("none");
+  const [matteColor, setMatteColor] = useState<MatteColor>("linen");
+  const [brandKit] = useState(() => loadBrandKit());
+  const [applyBrand, setApplyBrand] = useState(false);
+  const [namingTemplate, setNamingTemplate] = useState("");
+  const logoImage = useLogoImage(brandKit.logoDataUrl);
   const [dragging, setDragging] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   function addFileList(list: FileList | null) {
@@ -184,6 +219,15 @@ export function Batch({
           if (!result.error && output === "projects") setSaved(true);
           setResults((prev) => [...prev, result]);
         },
+        output === "zip"
+          ? {
+              frameStyle,
+              matteColor,
+              brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
+              logoImage,
+              namingTemplate,
+            }
+          : undefined,
       );
       setArchive(blob);
     } catch {
@@ -365,6 +409,16 @@ export function Batch({
                     key={focus.key}
                     photo={focus}
                     settings={settings}
+                    frameStyle={output === "zip" ? frameStyle : "none"}
+                    matteColor={matteColor}
+                    brand={
+                      output === "zip" &&
+                      applyBrand &&
+                      hasBrandContent(brandKit)
+                        ? brandKit
+                        : null
+                    }
+                    logoImage={logoImage}
                   />
                   <div className="batch-list">
                     {photos.map((p, i) => (
@@ -507,6 +561,91 @@ export function Batch({
                       <option value="Infinity">Original (up to 24 MP)</option>
                     </select>
                   </label>
+                  <label>
+                    Social frame &amp; border
+                    <select
+                      value={frameStyle}
+                      onChange={(e) => {
+                        const next = e.target.value as FrameStyle;
+                        setFrameStyle(next);
+                        if (next === "marketplace-1x1") setMatteColor("white");
+                      }}
+                    >
+                      <option value="none">None (exact photo)</option>
+                      <option value="marketplace-1x1">
+                        Marketplace 1:1 catalog square
+                      </option>
+                      <option value="social-4x5">
+                        Instagram 4:5 portrait matte
+                      </option>
+                      <option value="social-1x1">
+                        Square 1:1 gallery matte
+                      </option>
+                      <option value="story-blur-9x16">
+                        Story 9:16 blurred backdrop
+                      </option>
+                      <option value="social-9x16">Story 9:16 solid matte</option>
+                      <option value="polaroid-4x5">Polaroid 4:5 card</option>
+                      <option value="border-4">Thin border (4%)</option>
+                      <option value="border-8">Gallery matte (8%)</option>
+                    </select>
+                  </label>
+                  {frameStyle !== "none" && frameStyle !== "story-blur-9x16" && (
+                    <label>
+                      Matte color
+                      <select
+                        value={matteColor}
+                        onChange={(e) =>
+                          setMatteColor(e.target.value as MatteColor)
+                        }
+                      >
+                        <option value="white">White</option>
+                        <option value="linen">Salt Linen</option>
+                        <option value="charcoal">Charcoal</option>
+                      </select>
+                    </label>
+                  )}
+                  {hasBrandContent(brandKit) && (
+                    <label className="export-brand-toggle">
+                      <input
+                        type="checkbox"
+                        checked={applyBrand}
+                        onChange={(e) => setApplyBrand(e.target.checked)}
+                      />
+                      <span>
+                        Apply Brand Kit watermark
+                        {brandKit.text.trim() ? ` (${brandKit.text.trim()})` : ""}
+                      </span>
+                    </label>
+                  )}
+                  <label>
+                    Smart file naming (optional)
+                    <input
+                      type="text"
+                      placeholder="{index}-{original}-{preset}"
+                      value={namingTemplate}
+                      onChange={(e) => setNamingTemplate(e.target.value)}
+                    />
+                  </label>
+                  {namingTemplate.trim() && (
+                    <p>
+                      Example:{" "}
+                      {formatFilename(
+                        namingTemplate,
+                        {
+                          original: photos[0]?.name || "photo",
+                          project: photos[0]?.name || "photo",
+                          index: 0,
+                          preset: settings?.recipe.name || "look",
+                          width: Number(size) || 2048,
+                          height: Number(size) || 2048,
+                          brand: brandKit.text,
+                          format: "jpg",
+                        },
+                        "jpg",
+                      )}
+                    </p>
+                  )}
                   <p>
                     92% quality. Transparency is lost. No projects are saved.
                   </p>

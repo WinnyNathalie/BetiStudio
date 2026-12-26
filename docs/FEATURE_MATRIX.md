@@ -25,11 +25,11 @@ Last updated: 2026-12-26
 | FR-08 | Temporary Disable Adjustment | Phase 04 | Complete | `feature/phase-04-editing-experience` |
 | FR-09 | Recent Presets | Phase 04 | Complete | `feature/phase-04-editing-experience` |
 | FR-10 | Custom Keyboard Shortcuts | Phase 04 | Complete | `feature/phase-04-editing-experience` |
-| FR-26 | Batch Watermark | Phase 05 | Pending | `feature/phase-05-batch-export` |
-| FR-27 | Batch Social Framing | Phase 05 | Pending | `feature/phase-05-batch-export` |
-| FR-28 | Multi-Size Export | Phase 05 | Pending | `feature/phase-05-batch-export` |
-| FR-29 | Target File Size | Phase 05 | Pending | `feature/phase-05-batch-export` |
-| FR-30 | Smart File Naming | Phase 05 | Pending | `feature/phase-05-batch-export` |
+| FR-26 | Batch Watermark | Phase 05 | Complete | `feature/phase-05-batch-export` |
+| FR-27 | Batch Social Framing | Phase 05 | Complete | `feature/phase-05-batch-export` |
+| FR-28 | Multi-Size Export | Phase 05 | Complete | `feature/phase-05-batch-export` |
+| FR-29 | Target File Size | Phase 05 | Complete | `feature/phase-05-batch-export` |
+| FR-30 | Smart File Naming | Phase 05 | Complete | `feature/phase-05-batch-export` |
 | FR-23 | Product Template Builder | Phase 06 | Pending | `feature/phase-06-product-branding` |
 | FR-24 | Text Overlay | Phase 06 | Pending | `feature/phase-06-product-branding` |
 | FR-25 | Multiple Brand Kits | Phase 06 | Pending | `feature/phase-06-product-branding` |

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Share2 } from "lucide-react";
 import {
   hasBrandContent,
@@ -6,6 +6,7 @@ import {
   type FrameStyle,
   type MatteColor,
 } from "../../brand";
+import { DEFAULT_EXPORT_PROFILES, type ExportProfile } from "../../multiExport";
 
 export function ExportDialog({
   exportPreviewUrl,
@@ -25,6 +26,9 @@ export function ExportDialog({
   busy,
   progressLabel,
   canShareFiles,
+  targetSizeKB,
+  onTargetSizeKBChange,
+  onExportMultiSize,
   onClose,
   onCancelExport,
   onBackup,
@@ -56,6 +60,9 @@ export function ExportDialog({
   busy: boolean;
   progressLabel: string;
   canShareFiles: boolean;
+  targetSizeKB: number;
+  onTargetSizeKBChange: (kb: number) => void;
+  onExportMultiSize: (profiles: ExportProfile[]) => void;
   onClose: () => void;
   onCancelExport: () => void;
   onBackup: () => void;
@@ -71,6 +78,11 @@ export function ExportDialog({
   onDownload: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [selectedProfiles, setSelectedProfiles] = useState<string[]>([
+    "marketplace-1200",
+    "portrait-1080x1350",
+    "story-1080x1920",
+  ]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -220,6 +232,61 @@ export function ExportDialog({
             </span>
           </label>
         )}
+        <details className="backup-option">
+          <summary>Target file size &amp; multi-size ZIP</summary>
+          <label>
+            Target file size (JPEG/WebP)
+            <select
+              value={String(targetSizeKB)}
+              onChange={(e) => onTargetSizeKBChange(Number(e.target.value))}
+            >
+              <option value="0">Off (use quality slider)</option>
+              <option value="500">Max 500 KB</option>
+              <option value="1024">Max 1 MB</option>
+              <option value="2048">Max 2 MB</option>
+              <option value="5120">Max 5 MB</option>
+            </select>
+          </label>
+          {format === "image/png" && targetSizeKB > 0 && (
+            <p>
+              PNG is lossless and ignores quality reduction. Switch to JPEG or
+              WebP to enforce a target file size.
+            </p>
+          )}
+          <div style={{ marginTop: 10 }}>
+            <strong style={{ fontSize: 12 }}>Multi-size ZIP profiles</strong>
+            {DEFAULT_EXPORT_PROFILES.map((p) => (
+              <label key={p.id} className="export-brand-toggle">
+                <input
+                  type="checkbox"
+                  checked={selectedProfiles.includes(p.id)}
+                  onChange={() =>
+                    setSelectedProfiles((prev) =>
+                      prev.includes(p.id)
+                        ? prev.filter((x) => x !== p.id)
+                        : [...prev, p.id],
+                    )
+                  }
+                />
+                <span>{p.label}</span>
+              </label>
+            ))}
+            <button
+              type="button"
+              className="button"
+              disabled={busy || !selectedProfiles.length}
+              onClick={() =>
+                onExportMultiSize(
+                  DEFAULT_EXPORT_PROFILES.filter((p) =>
+                    selectedProfiles.includes(p.id),
+                  ),
+                )
+              }
+            >
+              Export {selectedProfiles.length} sizes as ZIP
+            </button>
+          </div>
+        </details>
         <p role="status">
           {busy && progressLabel
             ? progressLabel

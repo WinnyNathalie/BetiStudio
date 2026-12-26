@@ -1,6 +1,15 @@
 import { Zip, ZipPassThrough } from "fflate";
+import {
+  composeExportCanvas,
+  hasBrandContent,
+  type BrandKitConfig,
+  type FrameStyle,
+  type MatteColor,
+} from "./brand";
 import { initialEdit, render, type Edit } from "./engine";
+import { formatFilename } from "./fileNaming";
 import { applyValues, type Recipe } from "./recipes";
+import { encodeToTargetSize } from "./targetSize";
 import {
   decodePhoto,
   prepare,
@@ -13,6 +22,14 @@ import {
 export type Photo = { name: string } & ({ file: File } | { project: Project });
 export type Settings = { recipe: Recipe; merge: boolean; intensity: number };
 export type Result = { name: string; error?: string };
+export type BatchExportOptions = {
+  frameStyle?: FrameStyle;
+  matteColor?: MatteColor;
+  brand?: BrandKitConfig | null;
+  logoImage?: HTMLImageElement | ImageBitmap | null;
+  namingTemplate?: string;
+  targetBytes?: number | null;
+};
 
 export function applyBatch(edit: Edit, settings: Settings): Edit {
   return {
@@ -40,15 +57,45 @@ export function jpegName(name: string, index: number) {
     ".jpg"
   );
 }
-async function encode(source: Blob, edit: Edit, size: number) {
+async function encode(
+  source: Blob,
+  edit: Edit,
+  size: number,
+  options?: BatchExportOptions,
+) {
   const bitmap = await decodePhoto(source);
   try {
-    const canvas = render(bitmap, edit, size);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.92),
+    const rendered = render(bitmap, edit, size);
+    const composed =
+      options &&
+      ((options.frameStyle && options.frameStyle !== "none") ||
+        (options.brand && hasBrandContent(options.brand)))
+        ? composeExportCanvas(rendered, {
+            frameStyle: options.frameStyle ?? "none",
+            matteColor: options.matteColor ?? "linen",
+            brand: options.brand ?? null,
+            logoImage: options.logoImage ?? null,
+          })
+        : rendered;
+    const res = await encodeToTargetSize(
+      composed,
+      "image/jpeg",
+      0.92,
+      options?.targetBytes ?? null,
     );
-    if (!blob || blob.type !== "image/jpeg") throw Error("JPEG export failed.");
-    return new Uint8Array(await blob.arrayBuffer());
+    const width = composed.width;
+    const height = composed.height;
+    if (composed !== rendered) {
+      composed.width = 0;
+      composed.height = 0;
+    }
+    rendered.width = 0;
+    rendered.height = 0;
+    return {
+      bytes: new Uint8Array(await res.blob.arrayBuffer()),
+      width,
+      height,
+    };
   } finally {
     bitmap.close();
   }
@@ -60,6 +107,7 @@ export async function processBatch(
   size: number | null,
   signal: AbortSignal,
   report: (result: Result) => void,
+  options?: BatchExportOptions,
 ) {
   const chunks: Blob[] = [];
   const archive =
@@ -69,11 +117,12 @@ export async function processBatch(
           if (err) throw err;
           chunks.push(new Blob([new Uint8Array(data)]));
         });
+  const usedNames = new Set<string>();
   let completed = 0;
   for (const [index, photo] of photos.entries()) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (signal.aborted) break;
-    let bytes: Uint8Array | undefined;
+    let encoded: { bytes: Uint8Array; width: number; height: number } | undefined;
     try {
       const input = await readPhoto(photo);
       const edit = applyBatch(input.edit, settings);
@@ -87,7 +136,7 @@ export async function processBatch(
         await save(copy, copy.project).catch((e) => {
           throw Error(storageError(e));
         });
-      } else bytes = await encode(input.source, edit, size);
+      } else encoded = await encode(input.source, edit, size, options);
     } catch (e) {
       report({
         name: photo.name,
@@ -95,10 +144,27 @@ export async function processBatch(
       });
       continue;
     }
-    if (archive && bytes) {
-      const entry = new ZipPassThrough(jpegName(photo.name, index));
+    if (archive && encoded) {
+      const entryName = options?.namingTemplate?.trim()
+        ? formatFilename(
+            options.namingTemplate,
+            {
+              original: photo.name,
+              project: photo.name,
+              index,
+              preset: settings.recipe.name,
+              width: encoded.width,
+              height: encoded.height,
+              brand: options.brand?.text,
+              format: "jpg",
+            },
+            "jpg",
+            usedNames,
+          )
+        : jpegName(photo.name, index);
+      const entry = new ZipPassThrough(entryName);
       archive.add(entry);
-      entry.push(bytes, true);
+      entry.push(encoded.bytes, true);
     }
     completed++;
     report({ name: photo.name });
