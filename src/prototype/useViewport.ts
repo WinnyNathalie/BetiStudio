@@ -1,3 +1,4 @@
+import { validCanvasSize } from "../engine";
 import {
   useEffect,
   useRef,
@@ -7,8 +8,8 @@ import {
 } from "react";
 
 type Point = { x: number; y: number };
-type View = Point & { scale: number };
-const fit: View = { x: 0, y: 0, scale: 1 };
+type View = Point & { scale: number; native: boolean };
+const fit: View = { x: 0, y: 0, scale: 1, native: false };
 const center = { x: 0, y: 0 };
 
 function gesture(points: Map<number, Point>) {
@@ -21,19 +22,42 @@ function gesture(points: Map<number, Point>) {
   };
 }
 
-export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
+export function useViewport(
+  canvas: RefObject<HTMLCanvasElement | null>,
+  size: { width: number; height: number } | null,
+) {
   const [view, setView] = useState(fit);
+  const [dpr, setDpr] = useState(window.devicePixelRatio);
+  useEffect(() => {
+    const media = window.matchMedia("(resolution: " + dpr + "dppx)");
+    const update = () => setDpr(window.devicePixelRatio);
+    media.addEventListener("change", update);
+    window.addEventListener("resize", update);
+    return () => {
+      media.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [dpr]);
+  const native = view.native && validCanvasSize(size);
   const pointers = useRef(new Map<number, Point>());
   function move(factor: number, from: Point = center, to: Point = center) {
     const image = canvas.current;
     if (!image) return;
     const width = image.clientWidth,
       height = image.clientHeight;
+    const stage = image.parentElement;
+    const availableW = stage?.clientWidth ?? width,
+      availableH = stage?.clientHeight ?? height;
     setView((prev) => {
       const scale = Math.max(0.5, Math.min(5, prev.scale * factor));
       // Keep the point beneath the fingers stationary as their distance changes.
       function axis(key: "x" | "y", size: number) {
-        const limit = Math.max(0, (size * (scale - 1)) / 2);
+        const visible = prev.native
+          ? key === "x"
+            ? availableW
+            : availableH
+          : size;
+        const limit = Math.max(0, (size * scale - visible) / 2);
         const next = to[key] + ((prev[key] - from[key]) * scale) / prev.scale;
         return Math.max(-limit, Math.min(limit, next));
       }
@@ -41,7 +65,7 @@ export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
         y = axis("y", height);
       return x === prev.x && y === prev.y && scale === prev.scale
         ? prev
-        : { scale, x, y };
+        : { scale, x, y, native: prev.native };
     });
   }
   useEffect(() => {
@@ -50,6 +74,7 @@ export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
     const observer = new ResizeObserver(() => move(1));
     observer.observe(image);
     const stage = image.parentElement;
+    if (stage) observer.observe(stage);
     function onWheel(e: WheelEvent) {
       if (!stage) return;
       e.preventDefault();
@@ -122,16 +147,28 @@ export function useViewport(canvas: RefObject<HTMLCanvasElement | null>) {
         ArrowUp: { x: 0, y: 32 },
         ArrowDown: { x: 0, y: -32 },
       };
-      if (offsets[e.key] && view.scale > 1) {
+      if (offsets[e.key] && (native || view.scale > 1)) {
         e.preventDefault();
         move(1, center, offsets[e.key]);
       }
     },
   };
   return {
+    native,
+    oneToOne: native && view.scale === 1,
+    inspect: () => setView({ ...fit, native: true }),
+    pannable: native || view.scale > 1,
     events,
     zoom: Math.round(view.scale * 100),
     style: {
+      ...(native && size
+        ? {
+            width: size.width / dpr,
+            height: size.height / dpr,
+            maxWidth: "none",
+            maxHeight: "none",
+          }
+        : {}),
       transform:
         "translate(" +
         view.x +

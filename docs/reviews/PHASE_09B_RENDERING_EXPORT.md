@@ -9,3 +9,41 @@ An active group created a fresh effective Edit on each React render. Histogram s
 check-rendering.mjs counted Canvas2D readbacks over settled five-second intervals. Without bypass, Light only and Light plus Color gave 0, 92 and 45 before and 0, 0 and 0 afterward. A slider drag produced 10 reads in one run and zero in five seconds after release. Counts during movement depend on scheduling.
 
 With a solid 300 × 150 RGB (112,72,48) fixture, exposure +1 exported (154,101,69), bypass exported the original color and re-enabling restored the bright image. Decoded PNG matched all channels exactly, including repeated downloads. JPEG and WebP maximum channel differences were 1 and 3. Allow 4/255 on this uniform input for lossy color conversion. The larger sample uses a downsampled preview and is diagnostic only. The unit matrix covers every supported group including Effects detail and both states of the independent LUT enable switch.
+
+## REV-07
+
+The old 1:1 control increased Fit by a fixed step, with an independent 4000 px preview cap. On the sample at 1440 × 900 and DPR 1, 1600 native pixels occupied 1840 CSS pixels (1.15×). Native inspection now uses rounded transformed dimensions as the backing store and divides by current DPR for CSS. The viewport observes stage and display changes. Fit and interaction previews retain their original limits. The existing 24 MP and 10,000 px canvas bounds are enforced, with feedback instead of a false native label.
+
+check-native.mjs tested Chrome emulation, not physical devices. Expected scale is 1 on each axis. The threshold is 0.05 physical px across an entire side for fractional CSS layout rounding. Largest observed error was 0.015625 physical px. The rotated row uses 75% crop and perspective. Each DPR included resize and pan. The editor suite also passed pinch and Fit on responsive layouts.
+
+```text
+sourceW sourceH rotation DPR backingWxHxCSSWxH physicalScaleX physicalScaleY
+800 600 0 1 800x600x800x600 1 1
+1600 1200 0 1 1600x1200x1600x1200 1 1
+1920 1080 0 1 1920x1080x1920x1080 1 1
+4000 3000 0 1 4000x3000x4000x3000 1 1
+6000 4000 0 1 6000x4000x6000x4000 1 1
+600 800 0 1 600x800x600x800 1 1
+1600 1200 90 1 900x1200x900x1200 1 1
+800 600 0 1.25 800x600x640x480 1 1
+1600 1200 0 1.25 1600x1200x1280x960 1 1
+1920 1080 0 1.25 1920x1080x1536x864 1 1
+4000 3000 0 1.25 4000x3000x3200x2400 1 1
+6000 4000 0 1.25 6000x4000x4800x3200 1 1
+600 800 0 1.25 600x800x480x640 1 1
+1600 1200 90 1.25 900x1200x720x960 1 1
+800 600 0 1.5 800x600x533.328125x400 0.999990234375 1
+1600 1200 0 1.5 1600x1200x1066.65625x800 0.999990234375 1
+1920 1080 0 1.5 1920x1080x1280x720 1 1
+4000 3000 0 1.5 4000x3000x2666.65625x2000 0.99999609375 1
+6000 4000 0 1.5 6000x4000x4000x2666.65625 1 0.99999609375
+600 800 0 1.5 600x800x400x533.328125 1 0.999990234375
+1600 1200 90 1.5 900x1200x600x800 1 1
+800 600 0 2 800x600x400x300 1 1
+1600 1200 0 2 1600x1200x800x600 1 1
+1920 1080 0 2 1920x1080x960x540 1 1
+4000 3000 0 2 4000x3000x2000x1500 1 1
+6000 4000 0 2 6000x4000x3000x2000 1 1
+600 800 0 2 600x800x300x400 1 1
+1600 1200 90 2 900x1200x450x600 1 1
+```

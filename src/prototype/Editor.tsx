@@ -84,7 +84,7 @@ import {
   Sun,
 } from "lucide-react";
 import {
-  geometry,
+  geometry, outputSize, validCanvasSize,
   defaultFrame,
   type Frame,
   initialEdit,
@@ -209,7 +209,7 @@ export function Editor({
     [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
     [compareSnapshot, setCompareSnapshot] = useState<ProjectSnapshot | null>(null),
     [fullscreen, setFullscreen] = useState(false),
-    [pixelZoom, setPixelZoom] = useState(false),
+
     [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
       () => new Set(),
     ),
@@ -278,7 +278,15 @@ export function Editor({
       boxH: number;
     } | null>(null);
   const logoImage = useLogoImage(brandKit.logoDataUrl);
-  const viewport = useViewport(canvas);
+  const crop = bitmap ? geometry(bitmap, edit) : null;
+  const nativeSize = crop ? outputSize(crop, Infinity) : null;
+  const viewport = useViewport(canvas, nativeSize);
+  const pixelZoom = viewport.native;
+  function togglePixels() {
+    if (viewport.oneToOne) viewport.reset();
+    else if (validCanvasSize(nativeSize)) viewport.inspect();
+    else setError("1:1 inspection requires a crop within 24 MP and 10,000 px per side.");
+  }
   const brush = useBrush(canvas, commit, edit);
   const showingOriginal = compare || peek;
   const painting =
@@ -332,16 +340,7 @@ export function Editor({
 
   useEffect(() => {
     if (!bitmap || !canvas.current) return;
-    const targetCrop = geometry(bitmap, effectiveEdit);
-    const nativeMaxSide = Math.min(
-      4000,
-      Math.max(1200, Math.round(Math.max(targetCrop.width, targetCrop.height))),
-    );
-    const previewMaxSide = interacting
-      ? 720
-      : pixelZoom
-        ? nativeMaxSide
-        : 1200;
+    const previewMaxSide = interacting ? 720 : pixelZoom ? Infinity : 1200;
     const id = requestAnimationFrame(() => {
       try {
         let overlay: HTMLCanvasElement | undefined;
@@ -374,7 +373,7 @@ export function Editor({
           ctx.beginPath();
           ctx.rect(0, 0, splitX, out.height);
           ctx.clip();
-          ctx.drawImage(orig, 0, 0);
+          ctx.drawImage(orig, 0, 0, out.width, out.height);
           ctx.restore();
         }
         if (clipping && !showingOriginal) {
@@ -567,12 +566,7 @@ export function Editor({
       }
       if (combo === shortcuts.zoom100) {
         e.preventDefault();
-        setPixelZoom((z) => {
-          const next = !z;
-          if (next) viewport.step(1);
-          else viewport.reset();
-          return next;
-        });
+        togglePixels();
         return;
       }
       if (combo === shortcuts.copyEdits) {
@@ -636,7 +630,6 @@ export function Editor({
     return () => clearTimeout(timer);
   }, [edit, bitmap, showingOriginal, session]);
   const [longEdge, setLongEdge] = useState(1350);
-  const crop = bitmap ? geometry(bitmap, edit) : null;
   const uncropped = bitmap
     ? geometry(bitmap, {
         ...edit,
@@ -651,7 +644,7 @@ export function Editor({
     !showingOriginal &&
     !splitOpen &&
     !pickingWb &&
-    viewport.zoom === 100 &&
+    !pixelZoom && viewport.zoom === 100 &&
     (slackX > 0.5 || slackY > 0.5);
   const { limit, baseOutput, output, invalid } = exportPlan(
     crop, size, longEdge, frameStyle,
@@ -975,7 +968,7 @@ export function Editor({
               : "Drag to paint mask"
           : canReframe
             ? "Drag photo to reframe"
-            : viewport.zoom > 100
+            : viewport.pannable
               ? "Drag to pan"
               : toast || "Hold \\ to compare";
   const cropEvents = {
@@ -1203,7 +1196,7 @@ export function Editor({
             role="group"
             aria-label="Photo viewport"
             style={{ background: stageBackgrounds[prefs.stageTone] }}
-            data-zoomed={viewport.zoom > 100 || spacePan}
+            data-zoomed={viewport.pannable || spacePan}
             data-reframe={canReframe || undefined}
             data-eyedropper={pickingWb || undefined}
             data-painting={painting}
@@ -1284,7 +1277,7 @@ export function Editor({
               !showingOriginal &&
               !splitOpen &&
               canvasBox &&
-              viewport.zoom === 100 && (
+              !pixelZoom && viewport.zoom === 100 && (
                 <div
                   className="crop-overlay"
                   aria-hidden="true"
@@ -1432,7 +1425,7 @@ export function Editor({
             <span>
               {compareSnapshot
                 ? `Comparing: ${compareSnapshot.name}`
-                : pixelZoom
+                : viewport.oneToOne
                   ? "1:1 Pixels"
                   : "Preview"}
             </span>
@@ -1446,25 +1439,17 @@ export function Editor({
               </IconButton>
               <button
                 type="button"
-                className={"icon-btn" + (pixelZoom ? " pressed" : "")}
+                className={"icon-btn" + (viewport.oneToOne ? " pressed" : "")}
                 style={{ width: "auto", padding: "0 6px", fontSize: 11, fontWeight: 700 }}
-                aria-pressed={pixelZoom}
+                aria-pressed={viewport.oneToOne}
                 title="True 1:1 pixel inspection (1)"
-                onClick={() => {
-                  setPixelZoom((z) => {
-                    const next = !z;
-                    if (next && viewport.zoom === 100) viewport.step(1);
-                    else if (!next) viewport.reset();
-                    return next;
-                  });
-                }}
+                onClick={togglePixels}
               >
                 1:1
               </button>
               <IconButton
                 label="Fit photo"
                 onClick={() => {
-                  setPixelZoom(false);
                   viewport.reset();
                 }}
               >
