@@ -20,3 +20,7 @@ Last updated: 2026-12-26
    - Product Template Studio layouts, text overlays, and optional studio background cleanup.
    - Brand Kit watermark (logo + text + optional date stamp).
 10. **Encoding (`src/targetSize.ts`):** JPEG, PNG, or WebP via `canvas.toBlob`, with optional bounded binary-search quality selection for target byte budgets.
+
+## Phase 09C execution boundaries
+
+Editor previews transfer the geometry readback to a per-editor worker for active steps 3–7. The worker and direct renderer call the same applyPixelPlan function. Masks and canvas presentation stay on the main thread. The preview controller coalesces requests and recovers a detached buffer from the pre-adjustment canvas on failure. Exports, snapshots used for split comparison, batch and product composition use the direct renderer. See [worker review](../reviews/PHASE_09C_WORKER_PERFORMANCE.md).
