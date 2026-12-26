@@ -84,12 +84,23 @@ try {
             );
           });
         await expect.poll(fit).toBeTruthy();
+        const indicator = page.locator(".zoom span");
+        const checkScale = async () => {
+          const m = await measure();
+          await expect(indicator).toHaveText(Math.round(m[2] * dpr * 100 / target[0]) + "%");
+        };
+        await checkScale();
+        await button("Zoom in").click();
+        await checkScale();
+        await button("Zoom out").click();
+        await checkScale();
         await button("1:1").click();
         const verify = async () => {
           await expect
             .poll(async () => (await measure()).slice(0, 2), { timeout: 40000 })
             .toEqual(target);
           const m = await measure();
+          await expect(indicator).toHaveText("100%");
           expect(m[4]).toBe(dpr);
           for (const i of [0, 1])
             expect(Math.abs(m[i + 2] * m[4] - target[i])).toBeLessThan(0.05);
@@ -124,6 +135,7 @@ try {
         }
         await button("Fit photo").click();
         await expect.poll(fit, { timeout: 20000 }).toBeTruthy();
+        await checkScale();
         expect(
           await page.evaluate(
             async (id) =>

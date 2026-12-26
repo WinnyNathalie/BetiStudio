@@ -159,6 +159,7 @@ export function useViewport(
     inspect: () => setView({ ...fit, native: true }),
     pannable: native || view.scale > 1,
     events,
+    dpr,
     zoom: Math.round(view.scale * 100),
     style: {
       ...(native && size

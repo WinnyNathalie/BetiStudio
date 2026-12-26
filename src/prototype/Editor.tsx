@@ -286,6 +286,7 @@ export function Editor({
   const nativeSize = crop ? outputSize(crop, Infinity) : null;
   const viewport = useViewport(canvas, nativeSize);
   const pixelZoom = viewport.native;
+  const [displayZoom, setDisplayZoom] = useState<number | null>(null);
   function togglePixels() {
     if (viewport.oneToOne) viewport.reset();
     else if (validCanvasSize(nativeSize)) viewport.inspect();
@@ -483,6 +484,11 @@ export function Editor({
       const c = el.getBoundingClientRect();
       const s = stage.getBoundingClientRect();
       if (!c.width || !c.height) return;
+      // Keep the settled scale while a temporary drag frame is on screen.
+      if (nativeSize && !interacting &&
+          (Math.max(el.width, el.height) !== 720 || Math.max(nativeSize.width, nativeSize.height) <= 720)) {
+        setDisplayZoom(Math.round(c.width * viewport.dpr * 100 / nativeSize.width));
+      }
       setCanvasBox({
         left: c.left - s.left,
         top: c.top - s.top,
@@ -495,7 +501,7 @@ export function Editor({
     obs.observe(el);
     obs.observe(stage);
     return () => obs.disconnect();
-  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.style.transform, panel]);
+  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.style.transform, panel, interacting, nativeSize?.width, nativeSize?.height, viewport.dpr, pixelZoom]);
 
   useEffect(() => {
     if (!splitOpen || !canvasBox) return;
@@ -1472,7 +1478,7 @@ export function Editor({
               <IconButton label="Zoom out" onClick={() => viewport.step(-0.25)}>
                 <Minus size={15} />
               </IconButton>
-              <span>{viewport.zoom}%</span>
+              <span>{pixelZoom ? viewport.zoom + "%" : displayZoom === null ? "Fit" : displayZoom + "%"}</span>
               <IconButton label="Zoom in" onClick={() => viewport.step(0.25)}>
                 <Plus size={15} />
               </IconButton>

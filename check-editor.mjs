@@ -56,10 +56,16 @@ try {
             type,
             touchPoints: xs.map((offset, id) => ({ x: x + offset, y, id })),
           });
+        const fitWidth = (await page.locator(".stage canvas").boundingBox()).width;
+        const checkZoom = async (scale) => {
+          const width = (await page.locator(".stage canvas").boundingBox()).width;
+          expect(width).toBeCloseTo(fitWidth * scale, 1);
+          await expect(page.locator(".zoom span")).toHaveText(Math.round(width * await page.evaluate(() => devicePixelRatio) / 1600 * 100) + "%");
+        };
         await touch("touchStart", -30, 30);
         await touch("touchMove", -60, 60);
         await touch("touchEnd");
-        await expect(page.locator(".zoom span")).toHaveText("200%");
+        await checkZoom(2);
         const position = async () =>
           (await page.locator("canvas").boundingBox()).x;
         const start = await position();
@@ -69,7 +75,7 @@ try {
         await expect.poll(position).toBeGreaterThan(start + 10);
         expect(await curve()).toEqual(baseline);
         await button("Fit photo").click();
-        await expect(page.locator(".zoom span")).toHaveText("100%");
+        await checkZoom(1);
       }
 
       await page.getByLabel("Exposure value").fill("1");
