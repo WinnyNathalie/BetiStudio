@@ -10,7 +10,10 @@ export type CubeLut = {
 const MAX_LUT_BYTES = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 
-export function parseCubeLut(input: string, fallbackTitle = "Custom LUT"): CubeLut {
+export function parseCubeLut(
+  input: string,
+  fallbackTitle = "Custom LUT",
+): CubeLut {
   if (encoder.encode(input).byteLength > MAX_LUT_BYTES) {
     throw Error("LUT file exceeds 8 MB.");
   }
@@ -66,6 +69,11 @@ export function parseCubeLut(input: string, fallbackTitle = "Custom LUT"): CubeL
       `Expected ${size * size * size} RGB entries for ${size}³ LUT, found ${Math.floor(values.length / 3)}.`,
     );
   }
+  if (
+    domainMax.some((n, i) => n <= domainMin[i]) ||
+    values.some((v) => !Number.isFinite(Math.fround(v)))
+  )
+    throw Error("Invalid LUT domain or sample.");
   return {
     title,
     size,

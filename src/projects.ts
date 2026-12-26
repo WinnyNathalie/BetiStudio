@@ -1,3 +1,4 @@
+import { decodeEdit } from "./editCodec";
 import Dexie from "dexie";
 import { initialEdit, render, type Edit } from "./engine";
 
@@ -245,7 +246,7 @@ export async function saveProjectVersion(
     projectId,
     label: label.trim().slice(0, 60) || "Checkpoint",
     created: Date.now(),
-    edit: JSON.parse(JSON.stringify(edit)) as Edit,
+    edit: structuredClone(edit),
   };
   await db.transaction("rw", versionsTable, async () => {
     await versionsTable.add(entry);
@@ -268,7 +269,9 @@ export async function listProjectVersions(
     .where("projectId")
     .equals(projectId)
     .sortBy("created");
-  return list.reverse();
+  return list
+    .reverse()
+    .map((item) => ({ ...item, edit: decodeEdit(item.edit) }));
 }
 
 export async function deleteProjectVersion(versionId: string): Promise<void> {
@@ -282,7 +285,9 @@ export async function listProjectSnapshots(
     .where("projectId")
     .equals(projectId)
     .sortBy("created");
-  return list.reverse();
+  return list
+    .reverse()
+    .map((item) => ({ ...item, edit: decodeEdit(item.edit) }));
 }
 
 export async function saveProjectSnapshot(
@@ -295,7 +300,7 @@ export async function saveProjectSnapshot(
     projectId,
     name: name.trim().slice(0, 60) || "Snapshot",
     created: Date.now(),
-    edit: JSON.parse(JSON.stringify(edit)) as Edit,
+    edit: structuredClone(edit),
   };
   await snapshotsTable.add(entry);
   return entry;
@@ -446,6 +451,7 @@ export async function reopen(id: string): Promise<Session> {
       ...initialEdit().adjustments,
       ...project.edit.adjustments,
     };
+    project.edit = decodeEdit(project.edit);
     return { project, source: original.source };
   });
 }
@@ -479,7 +485,7 @@ export function storageError(e: unknown) {
 
 export async function duplicateProject(id: string) {
   const { source, project } = await reopen(id);
-  const copyEdit: Edit = JSON.parse(JSON.stringify(project.edit));
+  const copyEdit: Edit = structuredClone(project.edit);
   const copyName = (project.name.trim().slice(0, 94) || "Project") + " copy";
   const next = await prepare(source, copyName, false, copyEdit);
   next.project.folderId = project.folderId ?? null;

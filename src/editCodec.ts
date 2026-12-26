@@ -1,0 +1,342 @@
+import {
+  emptyMask,
+  maxMasks,
+  pointCount,
+  localKeys,
+  localControls,
+  maxPoints,
+  maxStrokes,
+  type Mask,
+} from "./mask";
+import { gradingKeys } from "./finishing";
+import { curveKeys, hslKeys } from "./color";
+import { basicNeutral, initialEdit, type Edit } from "./engine";
+import { parseRecipe, keys } from "./recipes";
+
+const invalid = "Invalid or damaged BetiStudio backup.";
+const ratios = [
+  "original",
+  "free",
+  "1:1",
+  "4:5",
+  "3:4",
+  "4:3",
+  "3:2",
+  "2:3",
+  "9:16",
+  "16:9",
+];
+
+export function record(
+  value: unknown,
+  fields: string[],
+): Record<string, unknown> {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== fields.length ||
+    fields.some((field) => !Object.hasOwn(value, field))
+  )
+    throw Error(invalid);
+  return value as Record<string, unknown>;
+}
+function numberIn(value: unknown, min: number, max: number) {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max
+  )
+    throw Error(invalid);
+  return value;
+}
+
+function validateMask(value: unknown) {
+  const fields = Object.keys(emptyMask);
+  for (const key of ["gradient", "hidden"])
+    if (value && typeof value === "object" && Object.hasOwn(value, key))
+      fields.push(key);
+  const raw = record(value, fields);
+  if (!Array.isArray(raw.strokes) || raw.strokes.length > maxStrokes)
+    throw Error(invalid);
+  const mask: Mask = { ...emptyMask, strokes: [] };
+  for (const key of localKeys)
+    mask[key] = numberIn(raw[key], -localControls[key], localControls[key]);
+  if ("hidden" in raw) {
+    if (typeof raw.hidden !== "boolean") throw Error(invalid);
+    mask.hidden = raw.hidden;
+  }
+  if ("gradient" in raw) {
+    const g = record(raw.gradient, ["kind", "points", "invert", "feather"]);
+    if (
+      (g.kind !== "Linear" && g.kind !== "Radial") ||
+      typeof g.invert !== "boolean" ||
+      !Array.isArray(g.points) ||
+      ![0, 4].includes(g.points.length) ||
+      raw.strokes.length
+    )
+      throw Error(invalid);
+    mask.gradient = {
+      kind: g.kind,
+      points: g.points.map((n) => numberIn(n, -80000000, 80000000)),
+      invert: g.invert,
+      feather: numberIn(g.feather, 0, 100),
+    };
+  }
+  let remaining = maxPoints;
+  for (const item of raw.strokes) {
+    const { points, diameter, feather, erase } = record(item, [
+      "points",
+      "diameter",
+      "feather",
+      "erase",
+    ]);
+    if (
+      typeof erase !== "boolean" ||
+      !Array.isArray(points) ||
+      !points.length ||
+      points.length % 2 ||
+      points.length > remaining * 2
+    )
+      throw Error(invalid);
+    remaining -= points.length / 2;
+    mask.strokes.push({
+      erase,
+      diameter: numberIn(diameter, 0.001, 80000000),
+      feather: numberIn(feather, 0, 100),
+      points: points.map((n) => numberIn(n, -80000000, 80000000)),
+    });
+  }
+  return mask;
+}
+function validateEdit(value: unknown): Edit {
+  const names = ["adjustments", "frame", "ratio", "rotation", "flipX", "flipY"];
+  for (const key of ["denoise", "perspective", "lut", "retouch"])
+    if (value && typeof value === "object" && Object.hasOwn(value, key))
+      names.push(key);
+  if (value && typeof value === "object" && Object.hasOwn(value, "mask"))
+    names.push("mask");
+  if (value && typeof value === "object" && Object.hasOwn(value, "masks")) {
+    if (names.includes("mask")) throw Error(invalid);
+    names.push("masks");
+  }
+  const edit = record(value, names);
+  let masks: Mask[] | undefined;
+  if ("masks" in edit) {
+    if (!Array.isArray(edit.masks) || edit.masks.length > maxMasks)
+      throw Error(invalid);
+    masks = edit.masks.map(validateMask);
+    const strokes = masks.flatMap((m) => m.strokes);
+    if (strokes.length > maxStrokes || pointCount(strokes) > maxPoints)
+      throw Error(invalid);
+  }
+  const frame = record(edit.frame, ["width", "height", "x", "y", "angle"]);
+  const { ratio, rotation, flipX, flipY } = edit;
+  if (
+    typeof ratio !== "string" ||
+    !ratios.includes(ratio) ||
+    typeof rotation !== "number" ||
+    ![0, 90, 180, 270].includes(rotation) ||
+    typeof flipX !== "boolean" ||
+    typeof flipY !== "boolean"
+  )
+    throw Error(invalid);
+  const previous = Object.keys(basicNeutral);
+  const count =
+    edit.adjustments && typeof edit.adjustments === "object"
+      ? Object.keys(edit.adjustments).length
+      : 0;
+  const curves = [...previous, ...hslKeys, ...curveKeys];
+  const graded = [...curves, ...gradingKeys, "vignette", "grain"];
+  const fields = [previous, curves, graded, keys].find(
+    (list) => list.length === count,
+  );
+  if (!fields) throw Error(invalid);
+  const { adjustments } = parseRecipe(
+    JSON.stringify({
+      schemaVersion: 1,
+      name: "Backup",
+      adjustments: record(edit.adjustments, fields),
+    }),
+  );
+  return {
+    ...advanced(edit),
+    ...(masks ? { masks } : {}),
+    ...(Object.hasOwn(edit, "mask") ? { mask: validateMask(edit.mask) } : {}),
+    ratio,
+    rotation,
+    flipX,
+    flipY,
+    adjustments: { ...initialEdit().adjustments, ...adjustments },
+    frame: {
+      width: numberIn(frame.width, 5, 100),
+      height: numberIn(frame.height, 5, 100),
+      x: numberIn(frame.x, 0, 100),
+      y: numberIn(frame.y, 0, 100),
+      angle: numberIn(frame.angle, -45, 45),
+    },
+  };
+}
+
+import type { CubeLut } from "./lut";
+
+function advanced(edit: Record<string, unknown>) {
+  const result: Partial<Edit> = {};
+  if ("denoise" in edit) {
+    const d = record(edit.denoise, ["luminance", "color", "detail"]);
+    result.denoise = {
+      luminance: numberIn(d.luminance, 0, 100),
+      color: numberIn(d.color, 0, 100),
+      detail: numberIn(d.detail, 0, 100),
+    };
+  }
+  if ("perspective" in edit) {
+    const p = record(edit.perspective, [
+      "horizontal",
+      "vertical",
+      "distortion",
+    ]);
+    result.perspective = {
+      vertical: numberIn(p.vertical, -50, 50),
+      horizontal: numberIn(p.horizontal, -50, 50),
+      distortion: numberIn(p.distortion, -50, 50),
+    };
+  }
+  if ("retouch" in edit) {
+    if (!Array.isArray(edit.retouch) || edit.retouch.length > 1000)
+      throw Error(invalid);
+    result.retouch = edit.retouch.map((item) => {
+      const r = record(item, [
+        "id",
+        "mode",
+        "targetX",
+        "targetY",
+        "sourceX",
+        "sourceY",
+        "radiusPct",
+        "feather",
+        "opacity",
+      ]);
+      if (
+        typeof r.id !== "string" ||
+        !r.id ||
+        r.id.length > 256 ||
+        (r.mode !== "clone" && r.mode !== "heal")
+      )
+        throw Error(invalid);
+      return {
+        id: r.id,
+        mode: r.mode,
+        targetX: numberIn(r.targetX, 0, 1),
+        targetY: numberIn(r.targetY, 0, 1),
+        sourceX: numberIn(r.sourceX, 0, 1),
+        sourceY: numberIn(r.sourceY, 0, 1),
+        radiusPct: numberIn(r.radiusPct, 0.5, 100),
+        feather: numberIn(r.feather, 0, 100),
+        opacity: numberIn(r.opacity, 10, 100),
+      };
+    });
+  }
+  if ("lut" in edit) {
+    const config = record(edit.lut, ["enabled", "intensity", "lut"]);
+    if (typeof config.enabled !== "boolean") throw Error(invalid);
+    const lut = record(config.lut, [
+      "title",
+      "size",
+      "domainMin",
+      "domainMax",
+      "table",
+    ]);
+    const size = numberIn(lut.size, 2, 65);
+    if (
+      !Number.isInteger(size) ||
+      typeof lut.title !== "string" ||
+      lut.title.length > 1024
+    )
+      throw Error(invalid);
+    function domain(value: unknown): CubeLut["domainMin"] {
+      if (
+        !Array.isArray(value) ||
+        value.length !== 3 ||
+        !value.every(Number.isFinite)
+      )
+        throw Error(invalid);
+      return [value[0], value[1], value[2]];
+    }
+    const domainMin = domain(lut.domainMin),
+      domainMax = domain(lut.domainMax);
+    if (domainMax.some((v, i) => v <= domainMin[i])) throw Error(invalid);
+    const count = 3 * size ** 3;
+    const table = readTable(lut.table, count);
+    if (!table.every(Number.isFinite)) throw Error(invalid);
+    result.lut = {
+      enabled: config.enabled,
+      intensity: numberIn(config.intensity, 0, 100),
+      lut: { title: lut.title, size, domainMin, domainMax, table },
+    };
+  }
+  return result;
+}
+function readTable(value: unknown, count: number) {
+  if (value instanceof Float32Array && value.length === count) return value;
+  if (typeof value === "string" && value.length === ((4 * count) / 3) * 4) {
+    const raw = atob(value);
+    if (raw.length !== count * 4) throw Error(invalid);
+    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    const view = new DataView(bytes.buffer);
+    return Float32Array.from({ length: count }, (_, i) =>
+      view.getFloat32(i * 4, true),
+    );
+  }
+  // Phase 08 workspace snapshots serialized typed arrays as indexed objects.
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === count
+  ) {
+    const data = value as Record<number, unknown>;
+    return Float32Array.from({ length: count }, (_, i) =>
+      numberIn(data[i], -Number.MAX_VALUE, Number.MAX_VALUE),
+    );
+  }
+  throw Error(invalid);
+}
+function writeTable(table: Float32Array) {
+  const bytes = new Uint8Array(table.length * 4),
+    view = new DataView(bytes.buffer);
+  table.forEach((n, i) => view.setFloat32(i * 4, n, true));
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(raw);
+}
+export function encodeEdit(input: Edit) {
+  const edit = validateEdit(
+    Object.fromEntries(
+      Object.entries(input).filter(([, v]) => v !== undefined),
+    ),
+  );
+  const config = edit.lut;
+  return {
+    editVersion: 2,
+    ...edit,
+    ...(config
+      ? {
+          lut: {
+            ...config,
+            lut: { ...config.lut, table: writeTable(config.lut.table) },
+          },
+        }
+      : {}),
+  };
+}
+export function decodeEdit(value: unknown): Edit {
+  if (value && typeof value === "object" && "editVersion" in value) {
+    const { editVersion, ...rest } = value;
+    if (editVersion !== 2) throw Error(invalid);
+    return validateEdit(rest);
+  }
+  return validateEdit(value);
+}

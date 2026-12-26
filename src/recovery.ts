@@ -1,3 +1,4 @@
+import { encodeEdit, decodeEdit } from "./editCodec";
 import type { Edit } from "./engine";
 
 export type RecoveryDraft = {
@@ -12,7 +13,10 @@ const PREFIX = "beti:recovery:";
 
 export function saveRecoveryDraft(draft: RecoveryDraft): void {
   try {
-    localStorage.setItem(PREFIX + draft.projectId, JSON.stringify(draft));
+    localStorage.setItem(
+      PREFIX + draft.projectId,
+      JSON.stringify({ ...draft, edit: encodeEdit(draft.edit) }),
+    );
   } catch {
     // Best-effort crash recovery; ignore quota limits.
   }
@@ -32,6 +36,7 @@ export function loadRecoveryDraft(projectId: string): RecoveryDraft | null {
     ) {
       return null;
     }
+    parsed.edit = decodeEdit(parsed.edit);
     return parsed as RecoveryDraft;
   } catch {
     return null;
