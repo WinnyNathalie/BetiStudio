@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Archive, Download, HardDrive, Settings2, Upload, X } from "lucide-react";
-import { looks, stars } from "../projects";
+import { importPresetLibrary, looks, stars } from "../projects";
 import {
   loadPrefs,
   parsePresetBundle,
@@ -135,8 +135,8 @@ export function SettingsDialog({
       setNotice(
         `Exported ${custom.length} custom preset${custom.length === 1 ? "" : "s"} and ${favs.length} favorite${favs.length === 1 ? "" : "s"}.`,
       );
-    } catch {
-      setError("Could not export preset library.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not export preset library.");
     }
   }
 
@@ -147,10 +147,7 @@ export function SettingsDialog({
     try {
       const text = await file.text();
       const bundle = parsePresetBundle(text);
-      if (bundle.looks.length) await looks.bulkPut(bundle.looks);
-      if (bundle.favorites.length) {
-        await stars.bulkPut(bundle.favorites.map((id) => ({ id })));
-      }
+      await importPresetLibrary(bundle);
       setCustomCount(await looks.count());
       setNotice(
         `Imported ${bundle.looks.length} custom preset${bundle.looks.length === 1 ? "" : "s"} and ${bundle.favorites.length} favorite${bundle.favorites.length === 1 ? "" : "s"}.`,

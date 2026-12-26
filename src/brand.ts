@@ -69,8 +69,7 @@ export function loadBrandKit(): BrandKitConfig {
       text: typeof p.text === "string" ? p.text.slice(0, 60) : "",
       logoDataUrl:
         typeof p.logoDataUrl === "string" &&
-        p.logoDataUrl.startsWith("data:image/") &&
-        p.logoDataUrl.length < 400000
+        p.logoDataUrl.startsWith("data:image/")
           ? p.logoDataUrl
           : "",
       position: positions.includes(p.position as BrandPosition)
@@ -273,7 +272,8 @@ export function drawBrandWatermark(
   }
 
   const gap = logoW && text ? Math.max(6, Math.round(fontSize * 0.45)) : 0;
-  const textW = text ? Math.ceil(ctx.measureText(text).width) : 0;
+  const available = Math.max(1, bounds.width - pad * 2 - logoW - gap);
+  const textW = text ? Math.min(available, Math.ceil(ctx.measureText(text).width)) : 0;
   const totalW = logoW + gap + textW;
   const totalH = Math.max(logoH, text ? Math.round(fontSize * 1.25) : 0);
 
@@ -322,7 +322,7 @@ export function drawBrandWatermark(
   if (text) {
     const tx = startX + logoW + gap;
     const ty = startY + Math.round(totalH / 2);
-    ctx.fillText(text, tx, ty);
+    ctx.fillText(text, tx, ty, textW);
   }
   ctx.restore();
 }
@@ -385,28 +385,33 @@ export function composeExportCanvas(
     matteColor: MatteColor;
     brand?: BrandKitConfig | null;
     logoImage?: HTMLImageElement | ImageBitmap | null;
+    targetSize?: { width: number; height: number };
   },
 ): HTMLCanvasElement {
   const { frameStyle, matteColor, brand, logoImage } = options;
   const hasBrand = Boolean(brand && (hasBrandContent(brand) || logoImage));
   if (frameStyle === "none" && !hasBrand) return photo;
 
-  const layout = computeFramedDimensions(photo.width, photo.height, frameStyle);
+  const target = options.targetSize ?? photo;
+  const layout = computeFramedDimensions(target.width, target.height, frameStyle);
+  // Preview uses the same logical coordinates as the final export.
+  const scale = Math.min(1, Math.max(photo.width, photo.height) / Math.max(target.width, target.height));
   const out = document.createElement("canvas");
-  out.width = layout.canvasWidth;
-  out.height = layout.canvasHeight;
+  out.width = Math.max(1, Math.round(layout.canvasWidth * scale));
+  out.height = Math.max(1, Math.round(layout.canvasHeight * scale));
   const ctx = out.getContext("2d");
-  if (!ctx) return photo;
+  if (!ctx) throw Error("Canvas unavailable. Try a smaller size.");
+  ctx.scale(out.width / layout.canvasWidth, out.height / layout.canvasHeight);
 
   if (frameStyle === "story-blur-9x16") {
-    drawBlurredBackdrop(ctx, photo, out.width, out.height);
+    drawBlurredBackdrop(ctx, photo, layout.canvasWidth, layout.canvasHeight);
   } else if (frameStyle !== "none") {
     const effectiveMatte =
       frameStyle === "marketplace-1x1" && matteColor === "linen"
         ? matteColors.linen
         : matteColors[matteColor];
     ctx.fillStyle = effectiveMatte;
-    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.fillRect(0, 0, layout.canvasWidth, layout.canvasHeight);
   }
 
   if (frameStyle === "story-blur-9x16") {
@@ -443,7 +448,7 @@ export function composeExportCanvas(
       },
       brand,
       logoImage,
-      { width: out.width, height: out.height },
+      { width: layout.canvasWidth, height: layout.canvasHeight },
       frameStyle === "story-blur-9x16" ? "charcoal" : matteColor,
     );
   }

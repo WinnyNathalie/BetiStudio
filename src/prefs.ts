@@ -58,6 +58,8 @@ export function savePrefs(next: BetiPrefs) {
   }
 }
 
+let fallbackCopy: string | null = null;
+
 export function saveCopiedAdjustments(adjustments: Adjustments) {
   const payload = JSON.stringify({
     schemaVersion: 1,
@@ -66,15 +68,16 @@ export function saveCopiedAdjustments(adjustments: Adjustments) {
   });
   try {
     localStorage.setItem(CLIPBOARD_KEY, payload);
+    fallbackCopy = null;
   } catch {
-    /* Ignore quota errors; clipboard copy still works within memory if needed. */
+    fallbackCopy = payload;
   }
   return payload;
 }
 
 export function loadCopiedAdjustments(): Adjustments | null {
   try {
-    const raw = localStorage.getItem(CLIPBOARD_KEY);
+    const raw = fallbackCopy ?? localStorage.getItem(CLIPBOARD_KEY);
     if (!raw) return null;
     const recipe = parseRecipe(raw);
     return applyValues(neutral, recipe.adjustments, false);
@@ -94,7 +97,7 @@ export function serializePresetBundle(
   customLooks: Look[],
   favoriteIds: string[],
 ): string {
-  return JSON.stringify(
+  const json = JSON.stringify(
     {
       schemaVersion: 1,
       kind: "beti-preset-library",
@@ -108,11 +111,14 @@ export function serializePresetBundle(
     null,
     2,
   );
+  // Never offer a backup that this version cannot restore.
+  parsePresetBundle(json);
+  return json;
 }
 
 export function parsePresetBundle(input: string): PresetBundle {
-  if (input.length > 512 * 1024)
-    throw Error("Preset backup file exceeds 512 KB.");
+  if (input.length > 8 * 1024 * 1024)
+    throw Error("Preset backup file exceeds 8 MB.");
   let obj: unknown;
   try {
     obj = JSON.parse(input);
@@ -126,8 +132,7 @@ export function parsePresetBundle(input: string): PresetBundle {
     throw Error("Choose a valid BetiStudio preset library backup (.json).");
   if (!Array.isArray(rec.looks) || !Array.isArray(rec.favorites))
     throw Error("Preset backup is missing looks or favorites list.");
-  if (rec.looks.length > 200 || rec.favorites.length > 500)
-    throw Error("Preset backup exceeds the 200-preset limit.");
+
 
   const validatedLooks: Look[] = rec.looks.map((entry, idx) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))

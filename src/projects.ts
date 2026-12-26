@@ -19,6 +19,13 @@ export const looks = db.table<import("./recipes").Look, string>("looks");
 export const stars = db.table<{ id: string }, string>("stars");
 const projects = db.table<Project, string>("projects");
 const originals = db.table<{ id: string; source: Blob }, string>("originals");
+export async function importPresetLibrary(bundle: import("./prefs").PresetBundle) {
+  await db.transaction("rw", looks, stars, async () => {
+    if (bundle.looks.length) await looks.bulkPut(bundle.looks);
+    if (bundle.favorites.length)
+      await stars.bulkPut(bundle.favorites.map((id) => ({ id })));
+  });
+}
 export const listProjects = () =>
   projects.orderBy("updated").reverse().toArray();
 

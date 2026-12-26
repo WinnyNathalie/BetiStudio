@@ -457,7 +457,7 @@ export function Editor({
     obs.observe(el);
     obs.observe(stage);
     return () => obs.disconnect();
-  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.zoom, panel]);
+  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.style.transform, panel]);
 
   useEffect(() => {
     function isTextEntry(target: EventTarget | null) {
@@ -575,6 +575,9 @@ export function Editor({
     ? { width: framedLayout.canvasWidth, height: framedLayout.canvasHeight }
     : null;
   const invalid =
+    !baseOutput ||
+    baseOutput.width * baseOutput.height > 24000000 ||
+    Math.max(baseOutput.width, baseOutput.height) > 10000 ||
     !output ||
     !Number.isInteger(output.width) ||
     !Number.isInteger(output.height) ||
@@ -593,6 +596,7 @@ export function Editor({
       try {
         const thumbBase = render(bitmap, edit, 420);
         const thumbComposed = composeExportCanvas(thumbBase, {
+          targetSize: !invalid && baseOutput ? baseOutput : undefined,
           frameStyle,
           matteColor,
           brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
@@ -641,6 +645,8 @@ export function Editor({
     format,
     quality,
     invalid,
+    baseOutput?.width,
+    baseOutput?.height,
     output?.width,
     output?.height,
   ]);
@@ -1323,8 +1329,7 @@ export function Editor({
             {splitOpen &&
               !showingOriginal &&
               bitmap &&
-              canvasBox &&
-              viewport.zoom === 100 && (
+              canvasBox && (
                 <div
                   className="split-overlay"
                   style={{
