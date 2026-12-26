@@ -91,11 +91,11 @@ it.each(["error", "timeout", "delivery", "constructor"])(
 );
 
 it("never runs fallback on cancelled work and isolates sessions", async () => {
-  const a = setup(),
-    b = setup();
+  const a = setup();
   const stale = a.run(1),
-    latest = a.run(2),
-    other = b.run(3);
+    latest = a.run(2);
+  const b = setup();
+  const other = b.run(3);
   a.channel.onerror(new Event("error"));
   expect(await stale).toBeNull();
   expect((await latest)?.[0]).toBe(2);
