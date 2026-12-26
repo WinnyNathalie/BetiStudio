@@ -2,6 +2,10 @@ import { type Mask, masksOf, applyMask, rasterMask } from "./mask";
 import { applyDetail } from "./detail";
 import { finishPixels, gradingTable } from "./finishing";
 import { colorTransform, flatColor, type Advanced } from "./color";
+import { applyCubeLut, type CubeLut } from "./lut";
+import { applyNoiseReduction, type DenoiseConfig } from "./noiseReduction";
+import { applyPerspectivePixels, type PerspectiveConfig } from "./perspective";
+import { applyRetouchSpots, type RetouchSpot } from "./retouch";
 export type BasicAdjustments = {
   exposure: number;
   brightness: number;
@@ -41,6 +45,10 @@ export type Edit = {
   rotation: number;
   flipX: boolean;
   flipY: boolean;
+  denoise?: DenoiseConfig;
+  perspective?: PerspectiveConfig;
+  retouch?: RetouchSpot[];
+  lut?: { lut: CubeLut; intensity: number; enabled: boolean };
 };
 export const initialEdit = (): Edit => ({
   adjustments: { ...neutral },
@@ -278,10 +286,51 @@ export function render(
   preview?.(matrix);
   ctx.resetTransform();
   const adjusted = !original && Object.values(edit.adjustments).some(Boolean);
-  if (adjusted || inspect || masks.length) {
+  const hasDenoise =
+    !original &&
+    Boolean(edit.denoise && (edit.denoise.luminance > 0 || edit.denoise.color > 0));
+  const hasPerspective =
+    !original &&
+    Boolean(
+      edit.perspective &&
+        (edit.perspective.vertical !== 0 ||
+          edit.perspective.horizontal !== 0 ||
+          edit.perspective.distortion !== 0),
+    );
+  const hasRetouch = !original && Boolean(edit.retouch?.length);
+  const hasLut =
+    !original && Boolean(edit.lut && edit.lut.enabled && edit.lut.intensity > 0);
+  const needsPixels =
+    adjusted ||
+    hasDenoise ||
+    hasPerspective ||
+    hasRetouch ||
+    hasLut ||
+    Boolean(inspect) ||
+    masks.length > 0;
+  if (needsPixels) {
     const pixels = ctx.getImageData(0, 0, width, height);
-    if (adjusted || masks.length) {
+    if (
+      adjusted ||
+      hasDenoise ||
+      hasPerspective ||
+      hasRetouch ||
+      hasLut ||
+      masks.length
+    ) {
+      if (hasPerspective && edit.perspective) {
+        applyPerspectivePixels(pixels.data, width, edit.perspective);
+      }
+      if (hasRetouch && edit.retouch) {
+        applyRetouchSpots(pixels.data, width, edit.retouch);
+      }
       if (adjusted) adjustPixels(pixels.data, edit.adjustments, width);
+      if (hasDenoise && edit.denoise) {
+        applyNoiseReduction(pixels.data, width, edit.denoise);
+      }
+      if (hasLut && edit.lut) {
+        applyCubeLut(pixels.data, edit.lut.lut, edit.lut.intensity);
+      }
       let scratch: HTMLCanvasElement | undefined;
       for (const [index, mask] of masks.entries()) {
         if (

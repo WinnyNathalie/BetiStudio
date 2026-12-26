@@ -1,5 +1,6 @@
 import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
+import { AdvancedToolsDialog } from "./editor/AdvancedToolsDialog";
 import { CompareOverlay, type CanvasBox } from "./editor/CompareOverlay";
 import { EditorToolbar } from "./editor/EditorToolbar";
 import { ExportDialog } from "./editor/ExportDialog";
@@ -203,6 +204,7 @@ export function Editor({
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
     [productStudioOpen, setProductStudioOpen] = useState(false),
+    [advancedToolsOpen, setAdvancedToolsOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
     [historyOpen, setHistoryOpen] = useState(false),
     [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
@@ -1441,8 +1443,8 @@ export function Editor({
               </IconButton>
               <button
                 type="button"
-                className={"org-chip" + (pixelZoom ? " active" : "")}
-                style={{ minHeight: 28, padding: "0 8px", fontSize: 11 }}
+                className={"icon-btn" + (pixelZoom ? " pressed" : "")}
+                style={{ width: "auto", padding: "0 6px", fontSize: 11, fontWeight: 700 }}
                 aria-pressed={pixelZoom}
                 title="True 1:1 pixel inspection (1)"
                 onClick={() => {
@@ -1826,6 +1828,54 @@ export function Editor({
                   })}
                 </div>
               )}
+              <details className="backup-option" style={{ marginTop: 12 }}>
+                <summary>More studio tools</summary>
+                <div className="quick-edit-actions" style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectiveMode("copy")}
+                  >
+                    Selective copy…
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!loadSelectiveClipboard()}
+                    onClick={() => setSelectiveMode("paste")}
+                  >
+                    Selective paste…
+                  </button>
+                </div>
+                <div className="quick-edit-actions">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    History &amp; Snapshots
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVersionsOpen(true)}
+                  >
+                    Checkpoints
+                  </button>
+                </div>
+                <div className="quick-edit-actions">
+                  <button
+                    type="button"
+                    disabled={!bitmap}
+                    onClick={() => setProductStudioOpen(true)}
+                  >
+                    Product Studio
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!bitmap}
+                    onClick={() => setAdvancedToolsOpen(true)}
+                  >
+                    Denoise / LUT…
+                  </button>
+                </div>
+              </details>
             </div>
           )}
           {panel && (
@@ -1847,42 +1897,6 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
-              <div className="quick-edit-actions">
-                <button
-                  type="button"
-                  onClick={() => setSelectiveMode("copy")}
-                >
-                  Selective copy…
-                </button>
-                <button
-                  type="button"
-                  disabled={!loadSelectiveClipboard()}
-                  onClick={() => setSelectiveMode("paste")}
-                >
-                  Selective paste…
-                </button>
-              </div>
-              <div className="quick-edit-actions">
-                <button
-                  type="button"
-                  onClick={() => setHistoryOpen(true)}
-                >
-                  History &amp; Snapshots
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVersionsOpen(true)}
-                >
-                  Checkpoints
-                </button>
-              </div>
-              <button
-                type="button"
-                disabled={!bitmap}
-                onClick={() => setProductStudioOpen(true)}
-              >
-                Product Template Studio
-              </button>
               <button onClick={() => commit(initialEdit())}>
                 Reset all edits
               </button>
@@ -1916,6 +1930,13 @@ export function Editor({
           edit={effectiveEdit}
           projectName={name}
           onClose={() => setProductStudioOpen(false)}
+        />
+      )}
+      {advancedToolsOpen && (
+        <AdvancedToolsDialog
+          edit={current.current}
+          onChange={(next, lbl) => commit(next, lbl)}
+          onClose={() => setAdvancedToolsOpen(false)}
         />
       )}
       {historyOpen && (

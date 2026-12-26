@@ -36,5 +36,5 @@ Last updated: 2026-12-26
 | FR-31 | Background Cleanup | Phase 06 | Complete | `feature/phase-06-product-branding` |
 | FR-32 | Product Alignment | Phase 06 | Complete | `feature/phase-06-product-branding` |
 | FR-33 | Brand Color Palette | Phase 06 | Complete | `feature/phase-06-product-branding` |
-| FR-11..22 | Advanced Editing Tools | Phase 07 | Pending | `feature/phase-07-advanced-editing` |
+| FR-11..22 | Advanced Editing Tools (Noise Reduction, Heal/Clone, Perspective, Color/Luma Masks, RGB Histogram, Color Picker, .cube LUT, Custom Curve, Fine Rotation) | Phase 07 | Complete | `feature/phase-07-advanced-editing` |
 | AI-01..06 | Local AI Feasibility & Opt-In Tools | Phase 08 | Pending | `feature/phase-08-local-ai` |
