@@ -26,7 +26,6 @@ import { encodeToTargetSize } from "../targetSize";
 import { exportMultiSizeZip, type ExportProfile } from "../multiExport";
 import { formatFilename } from "../fileNaming";
 import {
-  clearRecoveryDraft,
   loadRecoveryDraft,
   type RecoveryDraft,
 } from "../recovery";
@@ -215,7 +214,7 @@ export function Editor({
       () => new Set(),
     ),
     [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(() => {
-      const draft = loadRecoveryDraft(session.project.id);
+      const draft = loadRecoveryDraft(session.project.id, session.project);
       if (
         draft &&
         draft.updatedAt > session.project.updated &&
@@ -1080,6 +1079,7 @@ export function Editor({
         <div className="storage-warning" role="alert">
           {autosave.error}
           <button onClick={() => void autosave.flush()}>Retry</button>
+          <button onClick={() => void backup()}>Download unsaved .beti</button>
         </div>
       )}
       {recoveryDraft && (
@@ -1094,7 +1094,8 @@ export function Editor({
               className="button primary"
               onClick={() => {
                 commit(recoveryDraft.edit);
-                clearRecoveryDraft(session.project.id);
+                setName(recoveryDraft.name);
+                autosave.change({ name: recoveryDraft.name });
                 setRecoveryDraft(null);
                 setToast("Recovered unsaved edits");
               }}
@@ -1105,11 +1106,10 @@ export function Editor({
               type="button"
               className="button"
               onClick={() => {
-                clearRecoveryDraft(session.project.id);
                 setRecoveryDraft(null);
               }}
             >
-              Discard
+              Dismiss
             </button>
           </div>
         </div>

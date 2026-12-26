@@ -9,6 +9,7 @@ export type Project = {
   updated: number;
   edit: Edit;
   revision: number;
+  generation?: string;
   sample: boolean;
   thumbnail: string;
   folderId?: string | null;
@@ -65,7 +66,7 @@ export const foldersTable = db.table<Folder, string>("folders");
 export const versionsTable = db.table<ProjectVersion, string>("versions");
 export const snapshotsTable = db.table<ProjectSnapshot, string>("snapshots");
 
-function randomId() {
+export function randomId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
     n.toString(16).padStart(8, "0"),
   ).join("");
@@ -117,12 +118,26 @@ export async function renameFolder(id: string, name: string): Promise<void> {
   await foldersTable.update(id, { name: clean, updated: Date.now() });
 }
 
+function patchMetadata(
+  id: string,
+  patch: Partial<Pick<Project, "favorite" | "tags" | "folderId" | "deletedAt">>,
+) {
+  return db.transaction("rw", projectsTable, async () => {
+    const item = await projectsTable.get(id);
+    if (item)
+      await projectsTable.update(id, {
+        ...patch,
+        revision: item.revision + 1,
+        updated: Date.now(),
+      });
+  });
+}
 export async function deleteFolder(id: string): Promise<void> {
   await db.transaction("rw", foldersTable, projectsTable, async () => {
     await foldersTable.delete(id);
     const affected = await projectsTable.where("folderId").equals(id).toArray();
     for (const p of affected) {
-      await projectsTable.update(p.id, { folderId: null });
+      await patchMetadata(p.id, { folderId: null });
     }
   });
 }
@@ -132,19 +147,23 @@ export async function moveProjectsToFolder(
   folderId: string | null,
 ): Promise<void> {
   if (!projectIds.length) return;
-  await db.transaction("rw", projectsTable, async () => {
+  await db.transaction("rw", projectsTable, foldersTable, async () => {
+    if (folderId && !(await foldersTable.get(folderId)))
+      throw Error("Folder no longer available.");
     for (const id of projectIds) {
-      await projectsTable.update(id, { folderId });
+      await patchMetadata(id, { folderId });
     }
   });
 }
 
 export async function toggleProjectFavorite(id: string): Promise<boolean> {
-  const item = await projectsTable.get(id);
-  if (!item) return false;
-  const next = !item.favorite;
-  await projectsTable.update(id, { favorite: next });
-  return next;
+  return db.transaction("rw", projectsTable, async () => {
+    const item = await projectsTable.get(id);
+    if (!item) return false;
+    const next = !item.favorite;
+    await patchMetadata(id, { favorite: next });
+    return next;
+  });
 }
 
 export async function setProjectsFavorite(
@@ -154,7 +173,7 @@ export async function setProjectsFavorite(
   if (!projectIds.length) return;
   await db.transaction("rw", projectsTable, async () => {
     for (const id of projectIds) {
-      await projectsTable.update(id, { favorite });
+      await patchMetadata(id, { favorite });
     }
   });
 }
@@ -175,13 +194,13 @@ export async function updateProjectsTags(
         mode === "add"
           ? Array.from(new Set([...existing, clean])).slice(0, 20)
           : existing.filter((t) => t.toLowerCase() !== clean.toLowerCase());
-      await projectsTable.update(id, { tags: next });
+      await patchMetadata(id, { tags: next });
     }
   });
 }
 
 export async function softDeleteProject(id: string): Promise<void> {
-  await projectsTable.update(id, { deletedAt: Date.now() });
+  await patchMetadata(id, { deletedAt: Date.now() });
 }
 
 export async function softDeleteProjects(projectIds: string[]): Promise<void> {
@@ -189,13 +208,13 @@ export async function softDeleteProjects(projectIds: string[]): Promise<void> {
   const now = Date.now();
   await db.transaction("rw", projectsTable, async () => {
     for (const id of projectIds) {
-      await projectsTable.update(id, { deletedAt: now });
+      await patchMetadata(id, { deletedAt: now });
     }
   });
 }
 
 export async function restoreProject(id: string): Promise<void> {
-  await projectsTable.update(id, { deletedAt: null });
+  await patchMetadata(id, { deletedAt: null });
 }
 
 export function removeProject(id: string) {
@@ -215,24 +234,23 @@ export function removeProject(id: string) {
 }
 
 export async function emptyRecycleBin(): Promise<number> {
-  const trashed = await listDeletedProjects();
-  if (!trashed.length) return 0;
-  await db.transaction(
+  return db.transaction(
     "rw",
     projectsTable,
     originalsTable,
     versionsTable,
     snapshotsTable,
     async () => {
+      const trashed = await listDeletedProjects();
       for (const item of trashed) {
         await projectsTable.delete(item.id);
         await originalsTable.delete(item.id);
         await versionsTable.where("projectId").equals(item.id).delete();
         await snapshotsTable.where("projectId").equals(item.id).delete();
       }
+      return trashed.length;
     },
   );
-  return trashed.length;
 }
 
 export async function saveProjectVersion(
@@ -427,6 +445,7 @@ export async function prepare(
         version: 1,
         updated: Date.now(),
         revision: 0,
+        generation: randomId(),
         edit: restored ?? initialEdit(),
         sample,
         thumbnail: thumbnail(restored ? render(bitmap, restored, 360) : bitmap),
@@ -445,7 +464,7 @@ export async function reopen(id: string): Promise<Session> {
   return db.transaction("r", projectsTable, originalsTable, async () => {
     const project = await projectsTable.get(id);
     const original = await originalsTable.get(id);
-    if (!project || !original || project.version !== 1)
+    if (!project || project.deletedAt || !original || project.version !== 1)
       throw Error("This project is unavailable in this browser.");
     project.edit.adjustments = {
       ...initialEdit().adjustments,
@@ -458,21 +477,42 @@ export async function reopen(id: string): Promise<Session> {
 
 export async function save(session: Session, next: Project) {
   const { id, revision } = next;
-  const saved = { ...next, revision: revision + 1, updated: Date.now() };
-  await db.transaction("rw", projectsTable, originalsTable, async () => {
-    if (!revision) {
+  if (id !== session.project.id) throw Error("Project changed. Reopen it.");
+  return db.transaction("rw", projectsTable, originalsTable, async () => {
+    if (revision === 0 && session.project.revision === 0) {
+      const saved = {
+        ...next,
+        revision: 1,
+        updated: Date.now(),
+        generation: next.generation ?? randomId(),
+      };
       await originalsTable.add({ id, source: session.source });
       await projectsTable.add(saved);
+      return saved;
     } else {
       const previous = await projectsTable.get(id);
-      if (previous?.revision !== revision)
+      if (
+        !previous ||
+        previous.deletedAt ||
+        previous.revision !== revision ||
+        previous.generation !== next.generation ||
+        previous.generation !== session.project.generation
+      )
         throw Error(
           "Project changed in another tab. Export this edit before reopening.",
         );
+      const saved = {
+        ...previous,
+        edit: next.edit,
+        name: next.name,
+        thumbnail: next.thumbnail,
+        revision: revision + 1,
+        updated: Date.now(),
+      };
       await projectsTable.put(saved);
+      return saved;
     }
   });
-  return saved;
 }
 
 export function storageError(e: unknown) {

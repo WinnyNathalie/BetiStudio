@@ -1,52 +1,68 @@
 import { encodeEdit, decodeEdit } from "./editCodec";
 import type { Edit } from "./engine";
-
+import type { Project } from "./projects";
 export type RecoveryDraft = {
   projectId: string;
+  sessionId?: string;
+  generation?: string;
   name: string;
   revision: number;
   updatedAt: number;
   edit: Edit;
 };
-
-const PREFIX = "beti:recovery:";
-
-export function saveRecoveryDraft(draft: RecoveryDraft): void {
+function key(id: string, session?: string) {
+  return "beti:recovery:" + id + (session ? ":" + session : "");
+}
+export function saveRecoveryDraft(draft: RecoveryDraft) {
   try {
     localStorage.setItem(
-      PREFIX + draft.projectId,
+      key(draft.projectId, draft.sessionId),
       JSON.stringify({ ...draft, edit: encodeEdit(draft.edit) }),
     );
   } catch {
-    // Best-effort crash recovery; ignore quota limits.
+    /* Best effort if quota is exhausted. */
   }
 }
-
-export function loadRecoveryDraft(projectId: string): RecoveryDraft | null {
+export function loadRecoveryDraft(id: string, project?: Project) {
+  let latest: RecoveryDraft | null = null;
   try {
-    const raw = localStorage.getItem(PREFIX + projectId);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<RecoveryDraft>;
-    if (
-      parsed.projectId !== projectId ||
-      typeof parsed.revision !== "number" ||
-      typeof parsed.updatedAt !== "number" ||
-      !parsed.edit ||
-      typeof parsed.edit !== "object"
-    ) {
-      return null;
+    const prefix = key(id);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !(k === prefix || k.startsWith(prefix + ":"))) continue;
+      try {
+        const draft: RecoveryDraft = JSON.parse(
+          localStorage.getItem(k) ?? "null",
+        );
+        if (
+          draft.projectId !== id ||
+          typeof draft.name !== "string" ||
+          !Number.isSafeInteger(draft.revision) ||
+          !Number.isSafeInteger(draft.updatedAt) ||
+          draft.updatedAt <= (latest?.updatedAt ?? 0)
+        )
+          continue;
+        if (
+          project &&
+          (draft.generation !== project.generation ||
+            draft.revision !== project.revision ||
+            draft.updatedAt <= project.updated)
+        )
+          continue;
+        latest = { ...draft, edit: decodeEdit(draft.edit) };
+      } catch {
+        /* A broken draft must not mask another session. */
+      }
     }
-    parsed.edit = decodeEdit(parsed.edit);
-    return parsed as RecoveryDraft;
   } catch {
-    return null;
+    /* Storage disabled. */
   }
+  return latest;
 }
-
-export function clearRecoveryDraft(projectId: string): void {
+export function clearRecoveryDraft(id: string, session?: string) {
   try {
-    localStorage.removeItem(PREFIX + projectId);
+    localStorage.removeItem(key(id, session));
   } catch {
-    // Ignore storage restriction.
+    /* Storage disabled. */
   }
 }
