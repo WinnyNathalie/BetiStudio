@@ -23,7 +23,7 @@ import {
 import { eventToCombo, loadShortcuts } from "../shortcuts";
 import type { ProjectSnapshot } from "../projects";
 import { encodeToTargetSize } from "../targetSize";
-import { exportMultiSizeZip, type ExportProfile } from "../multiExport";
+import { exportMultiSizeZip, summarizeProfiles, type ExportProfile } from "../multiExport";
 import { formatFilename } from "../fileNaming";
 import {
   loadRecoveryDraft,
@@ -259,6 +259,7 @@ export function Editor({
     } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null),
     exportToken = useRef(0),
+    multiAbort = useRef<AbortController | null>(null),
     cropDrag = useRef<{
       id: number;
       x: number;
@@ -773,6 +774,8 @@ export function Editor({
     setToast("Auto tone applied");
   }
   function cancelExport() {
+    multiAbort.current?.abort();
+    multiAbort.current = null;
     exportToken.current += 1;
     setBusy(false);
     setExportProgress("");
@@ -809,7 +812,7 @@ export function Editor({
     rendered.width = 0;
     rendered.height = 0;
     if (exportToken.current !== token) return null;
-    if (encoded.note) setToast(encoded.note);
+    if (encoded.note) setToast(encoded.actualBytes + " bytes. " + encoded.note);
     const ext =
       format === "image/jpeg" ? "jpg" : format === "image/png" ? "png" : "webp";
     const safeName = filename.includes("{")
@@ -835,6 +838,7 @@ export function Editor({
     setBusy(true);
     setError("");
     const abort = new AbortController();
+    multiAbort.current = abort;
     try {
       const res = await exportMultiSizeZip({
         bitmap,
@@ -844,7 +848,7 @@ export function Editor({
         format,
         quality,
         targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
-        namingTemplate: filename.includes("{")
+        namingTemplate: customFilename || filename.includes("{")
           ? filename
           : "{project}-{width}x{height}",
         brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
@@ -852,23 +856,32 @@ export function Editor({
         signal: abort.signal,
         onProgress: (lbl) => setExportProgress(lbl),
       });
-      if (exportToken.current !== token) return;
+      if (exportToken.current !== token || abort.signal.aborted || res.cancelled) return;
+      const summary = summarizeProfiles(res.results);
+      if (!res.blob) {
+        setExportProgress(summary);
+        return;
+      }
       const url = URL.createObjectURL(res.blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      setToast(`Exported ${res.exported} size profiles`);
-      setExportOpen(false);
+      if (res.failed.length || res.results.some(r => r.exceedsTarget)) {
+        setExportProgress(summary);
+      } else {
+        setToast(summary);
+        setExportOpen(false);
+      }
     } catch (e) {
       if (exportToken.current === token) {
-        setError(e instanceof Error ? e.message : "Multi-size export failed.");
+        setExportProgress(e instanceof Error ? e.message : "Multi-size export failed.");
       }
     } finally {
       if (exportToken.current === token) {
+        multiAbort.current = null;
         setBusy(false);
-        setExportProgress("");
       }
     }
   }
@@ -1143,6 +1156,7 @@ export function Editor({
         onOpenHelp={() => setHelpOpen(true)}
         onImport={() => void autosave.leave(onImport)}
         onOpenExport={() => {
+          setExportProgress("");
           if (!customFilename)
             setFilename((name.trim() || "betistudio") + "-edited");
           setExportOpen(true);
@@ -2003,6 +2017,7 @@ export function Editor({
       )}
       {exportOpen && (
         <ExportDialog
+          crop={crop}
           exportPreviewUrl={exportPreviewUrl}
           filename={filename}
           format={format}

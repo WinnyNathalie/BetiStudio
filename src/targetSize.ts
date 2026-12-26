@@ -23,12 +23,19 @@ export async function encodeToTargetSize(
   format: string,
   initialQuality: number,
   targetBytes: number | null,
+  signal?: AbortSignal,
 ): Promise<TargetSizeResult> {
-  if (!targetBytes || targetBytes <= 0 || format === "image/png") {
-    const blob = await encodeCanvas(canvas, format, initialQuality);
-    if (!blob || blob.type !== format) {
+  async function encode(quality: number) {
+    signal?.throwIfAborted();
+    const blob = await encodeCanvas(canvas, format, quality);
+    signal?.throwIfAborted();
+    if (!blob || blob.type !== format)
       throw Error("This browser cannot export the selected format.");
-    }
+    return blob;
+  }
+  if (!targetBytes || targetBytes <= 0 || format === "image/png") {
+    const blob = await encode(initialQuality);
+
     return {
       blob,
       qualityUsed: initialQuality,
@@ -42,10 +49,8 @@ export async function encodeToTargetSize(
   }
 
   // First check requested quality.
-  const initialBlob = await encodeCanvas(canvas, format, initialQuality);
-  if (!initialBlob || initialBlob.type !== format) {
-    throw Error("This browser cannot export the selected format.");
-  }
+  const initialBlob = await encode(initialQuality);
+
   if (initialBlob.size <= targetBytes) {
     return {
       blob: initialBlob,
@@ -63,8 +68,8 @@ export async function encodeToTargetSize(
   // Bounded 6-step binary search.
   for (let i = 0; i < 6; i++) {
     const mid = Number(((low + high) / 2).toFixed(3));
-    const candidate = await encodeCanvas(canvas, format, mid);
-    if (!candidate) break;
+    const candidate = await encode(mid);
+
     if (candidate.size <= targetBytes) {
       bestBlob = candidate;
       bestQuality = mid;
@@ -84,13 +89,16 @@ export async function encodeToTargetSize(
   }
 
   // Even at minimum quality (35%), file exceeds target; never silently downscale.
-  const minBlob = await encodeCanvas(canvas, format, 0.35);
-  const finalBlob = minBlob ?? initialBlob;
+  const minBlob = await encode(0.35);
+  const finalBlob = minBlob;
   return {
     blob: finalBlob,
     qualityUsed: 0.35,
     actualBytes: finalBlob.size,
     exceedsTarget: finalBlob.size > targetBytes,
-    note: "Minimum quality still exceeds target size. Reduce output dimensions explicitly to shrink further.",
+    note:
+      finalBlob.size > targetBytes
+        ? "Minimum quality still exceeds target size. Reduce output dimensions explicitly to shrink further."
+        : undefined,
   };
 }

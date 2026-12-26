@@ -47,3 +47,11 @@ sourceW sourceH rotation DPR backingWxHxCSSWxH physicalScaleX physicalScaleY
 600 800 0 2 600x800x300x400 1 1
 1600 1200 90 2 900x1200x450x600 1 1
 ```
+
+## REV-09
+
+The old service returned 22-byte empty ZIPs after cancellation or total failure. Its controller was local to the handler and never aborted. The UI ignored failure details, only offered five fixed profiles and discarded target warnings. A 1-byte budget produced a 9325-byte archive in the baseline probe with no warning. Existing case-insensitive naming already deduplicated entries.
+
+The editor now owns the AbortController, retains the token guard, and checks cancellation around native encoding, blob reads and ZIP completion. The service accounts for each requested profile. Cancelled runs discard the archive even if individual outputs finished. Partial output keeps the successful entries and shows the failed labels and reasons in the dialog. Original and Custom follow the edited crop without platform padding. Custom uses the existing Long edge field and permits intentional enlargement. Fixed profiles retain fit or center-fill. Custom file names and token templates share collision handling.
+
+check-profiles.mjs decoded 1200×1200, 1080×1080, 1080×1350, 1080×1920, 1200×630, 320×200 original and 640×400 custom JPEGs. At a one-byte target, actual entry sizes were 11267, 11157, 12874, 14574, 5257, 1147 and 2257 bytes. All seven were flagged. Verified duplicate names, partial and total failures, cancellation before, during and at ZIP completion, and a successful UI retry with only one download. Browser encoding and synchronous drawing cannot be preempted mid-call.

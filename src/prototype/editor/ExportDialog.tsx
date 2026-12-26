@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { outputSize } from "../../engine";
 import { Share2 } from "lucide-react";
 import {
   hasBrandContent,
@@ -9,6 +10,7 @@ import {
 import { DEFAULT_EXPORT_PROFILES, type ExportProfile } from "../../multiExport";
 
 export function ExportDialog({
+  crop,
   exportPreviewUrl,
   filename,
   format,
@@ -43,6 +45,7 @@ export function ExportDialog({
   onShare,
   onDownload,
 }: {
+  crop: { width: number; height: number } | null;
   exportPreviewUrl: string;
   filename: string;
   format: string;
@@ -77,6 +80,27 @@ export function ExportDialog({
   onShare: () => void;
   onDownload: () => void;
 }) {
+  const profiles: ExportProfile[] = [...DEFAULT_EXPORT_PROFILES];
+  if (crop) {
+    profiles.push(
+      {
+        id: "original",
+        label: "Original resolution",
+        fit: "source",
+        matte: matteColor,
+        ...outputSize(crop, Infinity),
+      },
+      {
+        id: "custom",
+        label: "Custom (" + longEdge + " px long edge)",
+        fit: "source",
+        matte: matteColor,
+        ...(Number.isInteger(longEdge) && longEdge > 0
+          ? outputSize(crop, longEdge, true)
+          : { width: 0, height: 0 }),
+      },
+    );
+  }
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedProfiles, setSelectedProfiles] = useState<string[]>([
     "marketplace-1200",
@@ -110,10 +134,7 @@ export function ExportDialog({
         <h2 id="export-title">Export photo</h2>
         {exportPreviewUrl && (
           <div className="export-preview-box">
-            <img
-              src={exportPreviewUrl}
-              alt="Export layout and frame preview"
-            />
+            <img src={exportPreviewUrl} alt="Export layout and frame preview" />
           </div>
         )}
         <details className="backup-option">
@@ -135,7 +156,10 @@ export function ExportDialog({
         </label>
         <label>
           Format
-          <select value={format} onChange={(e) => onFormatChange(e.target.value)}>
+          <select
+            value={format}
+            onChange={(e) => onFormatChange(e.target.value)}
+          >
             <option value="image/jpeg">JPEG</option>
             <option value="image/png">PNG</option>
             <option value="image/webp">WebP</option>
@@ -255,7 +279,7 @@ export function ExportDialog({
           )}
           <div style={{ marginTop: 10 }}>
             <strong style={{ fontSize: 12 }}>Multi-size ZIP profiles</strong>
-            {DEFAULT_EXPORT_PROFILES.map((p) => (
+            {profiles.map((p) => (
               <label key={p.id} className="export-brand-toggle">
                 <input
                   type="checkbox"
@@ -277,9 +301,7 @@ export function ExportDialog({
               disabled={busy || !selectedProfiles.length}
               onClick={() =>
                 onExportMultiSize(
-                  DEFAULT_EXPORT_PROFILES.filter((p) =>
-                    selectedProfiles.includes(p.id),
-                  ),
+                  profiles.filter((p) => selectedProfiles.includes(p.id)),
                 )
               }
             >
@@ -288,7 +310,7 @@ export function ExportDialog({
           </div>
         </details>
         <p role="status">
-          {busy && progressLabel
+          {progressLabel
             ? progressLabel
             : invalid
               ? "Choose a whole number from 1 to 10,000 px, up to 24 MP."
@@ -306,10 +328,7 @@ export function ExportDialog({
           {!busy && enlarged ? "Enlarged from source." : ""}
         </p>
         <div className="export-actions">
-          <button
-            className="button"
-            onClick={busy ? onCancelExport : onClose}
-          >
+          <button className="button" onClick={busy ? onCancelExport : onClose}>
             {busy ? "Cancel export" : "Cancel"}
           </button>
           {canShareFiles && (

@@ -6,7 +6,7 @@ import {
   type BrandKitConfig,
   type MatteColor,
 } from "./brand";
-import { render, type Edit } from "./engine";
+import { validCanvasSize, render, type Edit } from "./engine";
 import { formatFilename } from "./fileNaming";
 import { encodeToTargetSize } from "./targetSize";
 
@@ -15,7 +15,7 @@ export type ExportProfile = {
   label: string;
   width: number;
   height: number;
-  fit: "fit" | "fill";
+  fit: "fit" | "fill" | "source";
   matte: MatteColor;
 };
 
@@ -94,7 +94,10 @@ export function composeProfileCanvas(
     ctx.drawImage(source, drawX, drawY, drawW, drawH);
   } else {
     // Center-crop fill without stretching or distortion.
-    const scale = Math.max(out.width / source.width, out.height / source.height);
+    const scale = Math.max(
+      out.width / source.width,
+      out.height / source.height,
+    );
     const sw = out.width / scale;
     const sh = out.height / scale;
     const sx = (source.width - sw) / 2;
@@ -141,7 +144,7 @@ export async function exportMultiSizeZip({
   logoImage?: HTMLImageElement | ImageBitmap | null;
   signal?: AbortSignal;
   onProgress?: (label: string, done: number, total: number) => void;
-}): Promise<{ blob: Blob; exported: number; failed: string[] }> {
+}) {
   const chunks: Blob[] = [];
   const archive = new Zip((err, data) => {
     if (err) throw err;
@@ -150,70 +153,146 @@ export async function exportMultiSizeZip({
   const ext =
     format === "image/png" ? "png" : format === "image/webp" ? "webp" : "jpg";
   const usedNames = new Set<string>();
-  const failed: string[] = [];
-  let exported = 0;
-
+  const results: ProfileResult[] = [];
+  const check = () => signal?.throwIfAborted();
+  let shared: HTMLCanvasElement | undefined;
   const maxNeeded = Math.max(
     1200,
-    ...profiles.map((p) => Math.max(p.width, p.height)),
+    ...profiles
+      .filter((p) => p.fit !== "source" && validCanvasSize(p))
+      .map((p) => Math.max(p.width, p.height)),
   );
-  const rendered = render(bitmap, edit, maxNeeded);
-
   try {
-    for (let i = 0; i < profiles.length; i++) {
-      if (signal?.aborted) break;
-      const profile = profiles[i];
-      onProgress?.(`Exporting ${profile.label}…`, i + 1, profiles.length);
+    for (const [i, profile] of profiles.entries()) {
+      const { label, width, height } = profile;
+      if (signal?.aborted) {
+        results.push({
+          label,
+          status: i === 0 ? "cancelled" : "skipped",
+          reason: "Cancelled before processing",
+        });
+        continue;
+      }
+      let composed: HTMLCanvasElement | undefined;
       try {
-        const composed = composeProfileCanvas(
-          rendered,
-          profile,
-          brand,
-          logoImage,
-        );
+        onProgress?.("Exporting " + label + "…", i + 1, profiles.length);
+        check();
+        if (!validCanvasSize(profile))
+          throw Error("Invalid dimensions. Use 1–10,000 px and up to 24 MP.");
+        if (profile.fit === "source") {
+          const limit =
+            profile.id === "original" ? Infinity : Math.max(width, height);
+          composed = render(
+            bitmap,
+            edit,
+            limit,
+            false,
+            profile.id === "custom",
+          );
+          if (composed.width !== width || composed.height !== height)
+            throw Error("Size does not match crop.");
+          if (brand && hasBrandContent(brand))
+            drawBrandWatermark(
+              composed.getContext("2d")!,
+              { x: 0, y: 0, width, height },
+              brand,
+              logoImage,
+              { width, height },
+              profile.matte,
+            );
+        } else {
+          shared ??= render(bitmap, edit, maxNeeded);
+          composed = composeProfileCanvas(shared, profile, brand, logoImage);
+        }
+        check();
         const res = await encodeToTargetSize(
           composed,
           format,
           quality / 100,
           targetBytes,
+          signal,
         );
-        composed.width = 0;
-        composed.height = 0;
+        check();
         const bytes = new Uint8Array(await res.blob.arrayBuffer());
-        const fileName = formatFilename(
+        check();
+        const filename = formatFilename(
           namingTemplate || "{project}-{width}x{height}",
           {
             original: projectName,
             project: projectName,
             index: i,
-            width: profile.width,
-            height: profile.height,
-            ratio: `${profile.width}x${profile.height}`,
+            width,
+            height,
+            ratio: profile.fit === "source" ? edit.ratio : width + "x" + height,
             brand: brand?.text,
             format: ext,
           },
           ext,
           usedNames,
         );
-        const entry = new ZipPassThrough(fileName);
+        const entry = new ZipPassThrough(filename);
         archive.add(entry);
         entry.push(bytes, true);
-        exported += 1;
-      } catch (e) {
-        failed.push(
-          `${profile.label}: ${e instanceof Error ? e.message : "failed"}`,
-        );
+        results.push({
+          label,
+          status: "success",
+          filename,
+          actualBytes: res.blob.size,
+          exceedsTarget: res.exceedsTarget,
+        });
+      } catch (error) {
+        results.push({
+          label,
+          status: signal?.aborted ? "cancelled" : "failed",
+          reason: error instanceof Error ? error.message : "Encoding failed",
+        });
+      } finally {
+        if (composed) composed.width = composed.height = 0;
       }
     }
+    const exported = results.filter((r) => r.status === "success").length;
+    if (exported && !signal?.aborted) {
+      onProgress?.("Finishing ZIP…", profiles.length, profiles.length);
+      if (!signal?.aborted) archive.end();
+    }
+    const cancelled = !!signal?.aborted;
+    const blob =
+      exported && !cancelled
+        ? new Blob(chunks, { type: "application/zip" })
+        : null;
+    return {
+      blob,
+      exported,
+      results,
+      cancelled,
+      failed: results
+        .filter((r) => r.status === "failed")
+        .map((r) => r.label + ": " + r.reason),
+    };
   } finally {
-    rendered.width = 0;
-    rendered.height = 0;
+    if (shared) shared.width = shared.height = 0;
+    archive.terminate();
   }
-
-  archive.end();
-  return {
-    blob: new Blob(chunks, { type: "application/zip" }),
-    exported,
-    failed,
-  };
+}
+export type ProfileResult = {
+  label: string;
+  status: "success" | "failed" | "cancelled" | "skipped";
+  reason?: string;
+  filename?: string;
+  actualBytes?: number;
+  exceedsTarget?: boolean;
+};
+export function summarizeProfiles(results: ProfileResult[]) {
+  const count = results.filter((r) => r.status === "success").length;
+  const details = results.flatMap((r) => {
+    if (r.status !== "success")
+      return [r.label + " — " + (r.reason ?? r.status)];
+    if (r.exceedsTarget)
+      return [r.label + " — " + r.actualBytes + " bytes exceeds target"];
+    return [];
+  });
+  return [
+    count + " of " + results.length + " outputs exported.",
+    ...details,
+  ].join(" ");
 }
