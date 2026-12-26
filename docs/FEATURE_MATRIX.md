@@ -62,3 +62,27 @@ Last updated: 2026-12-26
 | REV-12 | Bounded ZIP32, progress, checksums, limits and abort | workspaceZip.test.ts, check-workspace.mjs |
 
 [Format and resource limits](architecture/BACKUP_FORMAT.md) · [Recovery and transaction limits](architecture/DATA_MIGRATION.md)
+
+## Phase 09D audit
+
+These rows supersede earlier phase snapshots for the same IDs. Evidence refers to local checks.
+
+| ID | Feature | Previous state and gap | Decision | Final state | Evidence | Limits |
+|---|---|---|---|---|---|---|
+| FR-01 | History | Defective step labels after jumps | Align labels and group slider changes | Implemented | worker, advanced, history hook inspection | Session only, 50 steps |
+| FR-02 | Snapshots | Complete, advanced data unverified | Retain parent checks and extend codec | Verified creation and duplication | advanced, trash-history | Workspace carries history, single backup carries current edit |
+| FR-03 | Compare | Defective exit | Clear snapshot on exit | Verified | worker, rendering | Alternate geometry scaled into current split |
+| FR-05 | Selective paste | Partial validation | Validate stored payload, filter groups, include curves | Verified | advanced, phase04 | Masks require explicit opt-in |
+| FR-09 | Recent presets | Partial deletion cleanup | Remove stale ID, use common selection | Implemented | recipes, phase04 | Last eight by ID |
+| FR-11 | Denoise | Complete except grouping | Group transactions | Verified | phase07, advanced, parity | CPU bilateral |
+| FR-12 | Healing | Engine only | Connect source and targets | Verified | phase09d, advanced | Local mean correction |
+| FR-13 | Clone | Engine only | Reusable source and individual taps | Verified | phase07, advanced | Stamps, no continuous path |
+| FR-14 | Perspective | Partial reset | Add reset, group history | Verified | native, advanced, parity | Output canvas fixed |
+| FR-15 | Color mask | Utility only | Sample rendered color and apply range | Verified | advanced, phase07 | One sample per layer |
+| FR-16 | Luma mask | Utility only | Add bounds and feather | Verified | advanced, phase07 | Based on pixels entering layer |
+| FR-17 | Mask management | Partial | Add identity, rename, duplicate, reorder and inversion | Verified core | brush, advanced, phase09d | Legacy masks without IDs remain readable |
+| FR-18 | Histogram | Complete | Retain RGB and luma | Verified | phase07, editor, rendering | Preview bins |
+| FR-19 | Inspector | Utility only | Sample clean preview in transformed box | Verified | advanced | Current rendered pixel, transparent pixels ignored |
+| FR-20 | LUT | Partial malformed input handling | Reject unsupported declarations and oversized file before reading | Verified | phase07, advanced, rendering | 3D cube 2–65, 8 MiB |
+| FR-21 | Point curves | Spline utility only | RGB and channel editor, ordered points, codec and worker | Verified | advanced, phase09d | Up to 32 points per channel |
+| FR-22 | Straighten | Complete | Retain numeric and slider controls | Verified | advanced, editor | ±45 degrees |

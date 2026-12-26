@@ -24,3 +24,5 @@ Last updated: 2026-12-26
 ## Phase 09C execution boundaries
 
 Editor previews transfer the geometry readback to a per-editor worker for active steps 3–7. The worker and direct renderer call the same applyPixelPlan function. Masks and canvas presentation stay on the main thread. The preview controller coalesces requests and recovers a detached buffer from the pre-adjustment canvas on failure. Exports, snapshots used for split comparison, batch and product composition use the direct renderer. See [worker review](../reviews/PHASE_09C_WORKER_PERFORMANCE.md).
+
+Phase 09D applies optional custom master and channel points after legacy adjustment processing and before denoise. The ordered local mask pass derives range coverage from the current layer input. Sampling reads the clean frame. Spot coordinates are relative to transformed output. Additional mask and point fields pass through editCodec with strict bounds.
