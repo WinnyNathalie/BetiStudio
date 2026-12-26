@@ -10,7 +10,7 @@ Last updated: 2026-12-26
 | FR-35 | Tags and Project Favorites | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs`, `npm test` | Up to 20 tags per project | `803742d` (`feature/phase-03-data-safety`) |
 | FR-36 | Recycle Bin (Soft Delete) | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs`, `check-backup.mjs` | Manual empty only (no auto-purge by design) | `803742d` (`feature/phase-03-data-safety`) |
 | FR-37 | Bulk Project Management | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/Prototype.tsx` | `check-editor.mjs` | Bulk `.beti` backup triggers sequential downloads | `803742d` (`feature/phase-03-data-safety`) |
-| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | VERIFIED | `src/workspaceBackup.ts`, `src/prototype/SettingsDialog.tsx` | `src/phase03.test.ts`, `check-backup.mjs` | In-memory ZIP assembly via `fflate`; very large workspaces constrained by browser RAM | `803742d` (`feature/phase-03-data-safety`) |
+| FR-38 | Complete Workspace Backup (`.betiworkspace`) | Phase 03 | VERIFIED | `src/workspaceBackup.ts`, `src/prototype/SettingsDialog.tsx` | `src/phase03.test.ts`, `check-backup.mjs` | Phase 09A uses Blob slices and bounded ZIP32. See [limits](architecture/BACKUP_FORMAT.md) | `803742d` (`feature/phase-03-data-safety`) |
 | FR-39 | Storage Manager | Phase 03 | VERIFIED | `src/projects.ts`, `src/prototype/SettingsDialog.tsx` | `npm test`, `check-stability.mjs` | Browser quota estimates depend on `navigator.storage.estimate()` | `803742d` (`feature/phase-03-data-safety`) |
 | FR-40 | Automatic Crash Recovery | Phase 03 | VERIFIED | `src/recovery.ts`, `src/prototype/useAutosave.ts`, `src/prototype/Editor.tsx` | `src/phase03.test.ts` | Best-effort `localStorage` draft subject to browser quota | `803742d` (`feature/phase-03-data-safety`) |
 | FR-41 | Backup Reminder | Phase 03 | VERIFIED | `src/prefs.ts`, `src/prototype/Prototype.tsx`, `src/prototype/SettingsDialog.tsx` | `src/phase03.test.ts` | Tracks backup file generation, cannot verify external storage | `803742d` (`feature/phase-03-data-safety`) |
@@ -49,3 +49,16 @@ Last updated: 2026-12-26
 | FR-21 | Custom Tone Curve Points | Phase 07 | PARTIALLY IMPLEMENTED | `src/customCurve.ts` | `src/phase07.test.ts`, `check-color.mjs` | Monotone cubic Hermite LUT engine tested; preserves 5-point UI in `AdvancedColor.tsx` | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
 | FR-22 | Fine Rotation | Phase 07 | VERIFIED | `src/prototype/Editor.tsx` | `check-editor.mjs` | Reuses existing Straighten control without UI duplication | `3b7cd2c` (`feature/phase-07-advanced-editing`) |
 | AI-01..06 | Optional Local AI Capabilities | Phase 08 | DEFERRED | `src/localAiCapabilities.ts`, `docs/architecture/LOCAL_AI_FEASIBILITY.md` | `src/phase08.test.ts` | Deferred pending owner approval of external model hosting & licensing; zero fake AI | `feature/phase-08-local-ai` |
+
+## Phase 09A · fix/phase-09a-data-integrity
+
+| Finding | Implemented behavior | Evidence |
+| --- | --- | --- |
+| REV-01 | Versioned advanced edits and lossless typed LUT round trips | editCodec.test.ts, check-workspace.mjs |
+| REV-02 | Preserve by identity, confirmed replacement, transactional restore and counts | check-integrity.mjs, check-workspace.mjs |
+| REV-03 | Original preflight, named exclusions, partial approval and reminder policy | check-workspace.mjs |
+| REV-04 | Revision and generation checks, session recovery, unsaved backup | check-tabs.mjs, check-storage.mjs |
+| REV-11 | Workspace v2 portable user resources and legacy migration | check-migration.mjs, check-workspace.mjs |
+| REV-12 | Bounded ZIP32, progress, checksums, limits and abort | workspaceZip.test.ts, check-workspace.mjs |
+
+[Format and resource limits](architecture/BACKUP_FORMAT.md) · [Recovery and transaction limits](architecture/DATA_MIGRATION.md)

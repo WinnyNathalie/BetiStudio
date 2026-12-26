@@ -20,4 +20,9 @@ Last updated: 2026-12-26
 | Phase 05 Batch & Export | `feature/phase-05-batch-export` | `fa5aeb5` | Complete | Batch watermark, batch framing, multi-size ZIP profiles, adaptive target file size, smart file naming tokens |
 | Phase 06 Product & Branding | `feature/phase-06-product-branding` | `eb4dbfc` | Complete | Product template studio, text overlays, multiple Brand Kits with legacy migration, threshold background cleanup, alignment guides, brand color palette |
 | Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | `3b7cd2c` | Complete | Edge-aware noise reduction, heal/clone retouch engine, perspective/distortion, color/luma range masks, RGB histogram UI, color inspector, `.cube` 3D LUT, monotone custom curve |
-| Phase 08 Local AI & Handoff | `feature/phase-08-local-ai` | Pending commit | Complete | Local AI technical feasibility review (`docs/architecture/LOCAL_AI_FEASIBILITY.md`), zero-weight capability detector, synchronized architecture docs & `docs/FINAL_REVIEW_HANDOFF.md` |
+| Phase 08 Local AI & Handoff | `feature/phase-08-local-ai` | 0966cd5 | Complete | Local AI technical feasibility review (`docs/architecture/LOCAL_AI_FEASIBILITY.md`), zero-weight capability detector, synchronized architecture docs & `docs/FINAL_REVIEW_HANDOFF.md` |
+| Phase 09A Data Integrity | `fix/phase-09a-data-integrity` | `6fae330` (implementation) | Ready for independent review | REV-01, REV-02, REV-03, REV-04, REV-11, REV-12 implemented and locally verified. See [handoff](PHASE_09A_HANDOFF.md). |
+
+## Review boundary
+
+Integration remains at 0966cd5. The next step is independent review of Phase 09A. Phase 09B, merge and deployment are outside this checkpoint.
