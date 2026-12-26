@@ -87,8 +87,8 @@ try {
       );
       const copy = await p.duplicateProject(id);
       await p.softDeleteProject(copy.id);
-      const snapshot = await p.saveProjectSnapshot(id, "Snapshot", edit),
-        version = await p.saveProjectVersion(id, edit, "Version");
+      const snapshot = await p.saveProjectSnapshot(saved.project, "Snapshot", edit),
+        version = await p.saveProjectVersion(saved.project, edit, "Version");
       recovery.saveRecoveryDraft({
         ...saved.project,
         projectId: id,
@@ -346,7 +346,8 @@ try {
         "Orphan version imported",
       );
       const current = await p.reopen(id);
-      await p.removeProject(id);
+      await p.softDeleteProject(id);
+      check(await p.removeProject(await p.projectsTable.get(id)), "Trash deletion failed");
       await w.restoreWorkspaceArchive(blob);
       const reused = await p.reopen(id);
       await reject(() =>

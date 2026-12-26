@@ -89,13 +89,14 @@ function label(v: unknown, max = 256) {
 function time(v: number) {
   return Number.isSafeInteger(v) && v >= 0;
 }
+const recordId = /^[a-zA-Z0-9_-]{1,128}$/;
 function index(rows: { id: string }[], preset = false) {
   valid(Array.isArray(rows) && rows.length <= 10000);
   const ids = new Set<string>();
   for (const { id } of rows) {
     valid(
       typeof id === "string" &&
-        (preset ? label(id, 128) : /^[a-zA-Z0-9_-]{1,128}$/.test(id)) &&
+        (preset ? label(id, 128) : recordId.test(id)) &&
         !ids.has(id),
       "Invalid or duplicate workspace ID.",
     );
@@ -285,6 +286,24 @@ export async function buildWorkspaceArchive(
       collect(stars),
     ]);
   });
+  // Only filter local history against the complete project set, including Trash.
+  // Imported manifests still go through strict reference validation.
+  const projectIds = index(projects);
+  function hasParent(row: ProjectVersion | ProjectSnapshot) {
+    if (projectIds.has(row.projectId)) return true;
+    valid(typeof row.projectId === "string" && recordId.test(row.projectId));
+    index([row]);
+    valid(time(row.created) && label("label" in row ? row.label : row.name, 60));
+    decodeEdit(row.edit);
+    return false;
+  }
+  const linkedVersions = versions.filter(hasParent);
+  const linkedSnapshots = snapshots.filter(hasParent);
+  const orphanVersions = versions.length - linkedVersions.length;
+  const orphanSnapshots = snapshots.length - linkedSnapshots.length;
+  const warning = orphanSnapshots || orphanVersions
+    ? `Excluded history with missing projects (${orphanSnapshots} snapshots, ${orphanVersions} versions). These records remain in this browser.`
+    : "";
   const sources = new Map(originals.map((r) => [r.id, r.source]));
   const omitted: string[] = [],
     excluded = new Set<string>(),
@@ -295,8 +314,8 @@ export async function buildWorkspaceArchive(
     exportedAt,
     projects: [],
     folders,
-    versions,
-    snapshots,
+    versions: linkedVersions,
+    snapshots: linkedSnapshots,
     looks: presets,
     favorites: favorites.map((x) => x.id),
     ...captureResources(),
@@ -340,8 +359,8 @@ export async function buildWorkspaceArchive(
       throw Error("Workspace backup failed. " + omitted.join("\n"));
     if (o.approvePartial([...omitted]) !== true)
       throw new DOMException("Partial backup cancelled.", "AbortError");
-    manifest.versions = versions.filter((v) => !excluded.has(v.projectId));
-    manifest.snapshots = snapshots.filter((v) => !excluded.has(v.projectId));
+    manifest.versions = linkedVersions.filter((v) => !excluded.has(v.projectId));
+    manifest.snapshots = linkedSnapshots.filter((v) => !excluded.has(v.projectId));
   }
   validate(manifest);
   await validateResources(manifest, 2);
@@ -374,6 +393,7 @@ export async function buildWorkspaceArchive(
   return {
     blob,
     projectCount: manifest.projects.length,
+    warning,
     omitted,
     status: omitted.length ? "partial" : "complete",
     filename:

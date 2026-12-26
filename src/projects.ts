@@ -217,7 +217,19 @@ export async function restoreProject(id: string): Promise<void> {
   await patchMetadata(id, { deletedAt: null });
 }
 
-export function removeProject(id: string) {
+function matchesProject(current: Project, expected: Project) {
+  return current.generation === expected.generation &&
+    current.revision === expected.revision;
+}
+
+async function deleteProjectRecords(id: string) {
+  await projectsTable.delete(id);
+  await originalsTable.delete(id);
+  await versionsTable.where("projectId").equals(id).delete();
+  await snapshotsTable.where("projectId").equals(id).delete();
+}
+
+export function removeProject(expected: Project) {
   return db.transaction(
     "rw",
     projectsTable,
@@ -225,10 +237,11 @@ export function removeProject(id: string) {
     versionsTable,
     snapshotsTable,
     async () => {
-      await projectsTable.delete(id);
-      await originalsTable.delete(id);
-      await versionsTable.where("projectId").equals(id).delete();
-      await snapshotsTable.where("projectId").equals(id).delete();
+      if (!expected.deletedAt) return false;
+      const current = await projectsTable.get(expected.id);
+      if (!current?.deletedAt || !matchesProject(current, expected)) return false;
+      await deleteProjectRecords(current.id);
+      return true;
     },
   );
 }
@@ -242,23 +255,25 @@ export async function emptyRecycleBin(): Promise<number> {
     snapshotsTable,
     async () => {
       const trashed = await listDeletedProjects();
-      for (const item of trashed) {
-        await projectsTable.delete(item.id);
-        await originalsTable.delete(item.id);
-        await versionsTable.where("projectId").equals(item.id).delete();
-        await snapshotsTable.where("projectId").equals(item.id).delete();
-      }
+      for (const item of trashed) await deleteProjectRecords(item.id);
       return trashed.length;
     },
   );
 }
 
+async function requireHistoryParent(expected: Project) {
+  const current = await projectsTable.get(expected.id);
+  if (!current || current.deletedAt || !matchesProject(current, expected))
+    throw Error("Project changed in another tab. Reopen it before saving history.");
+}
+
 export async function saveProjectVersion(
-  projectId: string,
+  expected: Project,
   edit: Edit,
   label: string,
   maxKeep = 20,
 ): Promise<ProjectVersion> {
+  const projectId = expected.id;
   const entry: ProjectVersion = {
     id: "ver-" + randomId().slice(0, 12),
     projectId,
@@ -266,7 +281,8 @@ export async function saveProjectVersion(
     created: Date.now(),
     edit: structuredClone(edit),
   };
-  await db.transaction("rw", versionsTable, async () => {
+  await db.transaction("rw", projectsTable, versionsTable, async () => {
+    await requireHistoryParent(expected);
     await versionsTable.add(entry);
     const existing = await versionsTable
       .where("projectId")
@@ -309,10 +325,11 @@ export async function listProjectSnapshots(
 }
 
 export async function saveProjectSnapshot(
-  projectId: string,
+  expected: Project,
   name: string,
   edit: Edit,
 ): Promise<ProjectSnapshot> {
+  const projectId = expected.id;
   const entry: ProjectSnapshot = {
     id: "snap-" + randomId().slice(0, 12),
     projectId,
@@ -320,7 +337,10 @@ export async function saveProjectSnapshot(
     created: Date.now(),
     edit: structuredClone(edit),
   };
-  await snapshotsTable.add(entry);
+  await db.transaction("rw", projectsTable, snapshotsTable, async () => {
+    await requireHistoryParent(expected);
+    await snapshotsTable.add(entry);
+  });
   return entry;
 }
 

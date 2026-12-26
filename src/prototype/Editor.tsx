@@ -1941,6 +1941,7 @@ export function Editor({
       )}
       {historyOpen && (
         <HistorySnapshotsDialog
+          projectForHistory={autosave.projectForHistory}
           projectId={session.project.id}
           currentEdit={current.current}
           historyEntries={historyEntries}
@@ -1990,6 +1991,7 @@ export function Editor({
       )}
       {versionsOpen && (
         <VersionsDialog
+          projectForHistory={autosave.projectForHistory}
           projectId={session.project.id}
           currentEdit={current.current}
           onRestore={(restoredEdit, label) => {

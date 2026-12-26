@@ -195,7 +195,7 @@ export function SettingsDialog({
     const ctrl = new AbortController();
     workspaceAbort.current = ctrl;
     try {
-      const { blob, projectCount: count, filename, omitted } =
+      const { blob, projectCount: count, filename, omitted, warning } =
         await buildWorkspaceArchive({
           approvePartial: (issues) => window.confirm("Unavailable projects and their history will be excluded:\n"+issues.join("\n")+"\nGenerate a partial backup?"),
           signal: ctrl.signal,
@@ -210,7 +210,7 @@ export function SettingsDialog({
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       setPrefs(loadPrefs());
       setNotice(
-        `Generated ${omitted.length ? "partial ("+omitted.length+" excluded)" : "complete"} workspace backup with ${count} project${count === 1 ? "" : "s"}. Store this file safely outside your browser.`,
+        `Generated ${omitted.length ? "partial ("+omitted.length+" excluded)" : "complete"} workspace backup with ${count} project${count === 1 ? "" : "s"}. Store this file safely outside your browser. ${warning}`,
       );
     } catch (e) {
       setError(

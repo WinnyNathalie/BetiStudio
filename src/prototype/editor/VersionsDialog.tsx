@@ -5,15 +5,18 @@ import {
   deleteProjectVersion,
   listProjectVersions,
   saveProjectVersion,
+  type Project,
   type ProjectVersion,
 } from "../../projects";
 
 export function VersionsDialog({
+  projectForHistory,
   projectId,
   currentEdit,
   onRestore,
   onClose,
 }: {
+  projectForHistory: () => Promise<Project>;
   projectId: string;
   currentEdit: Edit;
   onRestore: (edit: Edit, label: string) => void;
@@ -57,7 +60,7 @@ export function VersionsDialog({
           hour: "2-digit",
           minute: "2-digit",
         })}`;
-      await saveProjectVersion(projectId, currentEdit, name);
+      await saveProjectVersion(await projectForHistory(), currentEdit, name);
       setLabel("");
       setVersions(await listProjectVersions(projectId));
       setNotice(`Saved "${name}". Original photo is not duplicated.`);
@@ -71,7 +74,7 @@ export function VersionsDialog({
     setNotice("");
     try {
       // Preserve current state as a safety checkpoint before restoring.
-      await saveProjectVersion(projectId, currentEdit, "Before restore");
+      await saveProjectVersion(await projectForHistory(), currentEdit, "Before restore");
       onRestore(ver.edit, ver.label);
       setVersions(await listProjectVersions(projectId));
       setNotice(

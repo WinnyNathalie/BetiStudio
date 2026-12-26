@@ -68,7 +68,11 @@ try {
           if (action === "delete" || action === "restore")
             await window.p.softDeleteProject(id);
           if (action === "restore") await window.p.restoreProject(id);
-          if (action === "permanent") await window.p.removeProject(id);
+          if (action === "permanent") {
+            await window.p.softDeleteProject(id);
+            if (!await window.p.removeProject(await window.p.projectsTable.get(id)))
+              throw Error("Permanent deletion failed");
+          }
         },
         { action, id },
       );

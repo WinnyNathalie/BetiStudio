@@ -283,8 +283,14 @@ function HomeView({
       )
     )
       return;
-    await removeProject(item.id);
-    refresh();
+    setWarning("");
+    try {
+      if (!(await removeProject(item)))
+        setWarning("This project changed or left the Recycle Bin. Nothing was deleted.");
+      refresh();
+    } catch (e) {
+      setWarning(storageError(e));
+    }
   }
 
   async function handleEmptyTrash() {

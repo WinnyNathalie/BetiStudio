@@ -6,6 +6,7 @@ import {
   listProjectSnapshots,
   renameProjectSnapshot,
   saveProjectSnapshot,
+  type Project,
   type ProjectSnapshot,
 } from "../../projects";
 
@@ -16,6 +17,7 @@ export type HistoryEntry = {
 };
 
 export function HistorySnapshotsDialog({
+  projectForHistory,
   projectId,
   currentEdit,
   historyEntries,
@@ -26,6 +28,7 @@ export function HistorySnapshotsDialog({
   onCompareSnapshot,
   onClose,
 }: {
+  projectForHistory: () => Promise<Project>;
   projectId: string;
   currentEdit: Edit;
   historyEntries: HistoryEntry[];
@@ -62,13 +65,22 @@ export function HistorySnapshotsDialog({
     };
   }, [projectId]);
 
+  async function saveSnapshot(label: string, edit: Edit) {
+    try {
+      await saveProjectSnapshot(await projectForHistory(), label, edit);
+      setSnapshots(await listProjectSnapshots(projectId));
+      setNotice(`Saved snapshot "${label}".`);
+      return true;
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save snapshot.");
+      return false;
+    }
+  }
+
   async function createSnap() {
     const label =
       snapName.trim() || `Snapshot ${snapshots.length + 1}`;
-    await saveProjectSnapshot(projectId, label, currentEdit);
-    setSnapName("");
-    setSnapshots(await listProjectSnapshots(projectId));
-    setNotice(`Saved snapshot "${label}".`);
+    if (await saveSnapshot(label, currentEdit)) setSnapName("");
   }
 
   return (
@@ -217,12 +229,7 @@ export function HistorySnapshotsDialog({
                         className="icon-btn"
                         aria-label={"Duplicate " + snap.name}
                         onClick={async () => {
-                          await saveProjectSnapshot(
-                            projectId,
-                            snap.name + " copy",
-                            snap.edit,
-                          );
-                          setSnapshots(await listProjectSnapshots(projectId));
+                          await saveSnapshot(snap.name + " copy", snap.edit);
                         }}
                       >
                         <Copy size={13} aria-hidden="true" />

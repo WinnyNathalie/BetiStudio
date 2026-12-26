@@ -88,6 +88,10 @@ export function useAutosave(session: Session) {
     change,
     flush,
     leave,
+    async projectForHistory() {
+      if (!(await flush())) throw Error("Save the project before adding history.");
+      return latest.current;
+    },
     name: () => latest.current.name,
   };
 }
