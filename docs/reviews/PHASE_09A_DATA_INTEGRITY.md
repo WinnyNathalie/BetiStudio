@@ -9,3 +9,5 @@ REV-04 implemented. check-tabs.mjs passed in two Chrome pages for metadata, fold
 REV-12 implemented the bounded ZIP32 transport with asynchronous slices, staged CRC and cancellation. The CRC regression uses the asynchronous parser and keeps its compressed archive, damaged payload and assertions. Benchmark and hostile archive checks follow.
 
 REV-02 IndexedDB and REV-01 workspace integration implemented. All incoming project, preset, folder, history and favorite relationships are validated before the transaction. Preserve compares parent originals and skips incompatible children. Replace requires confirmation and changes the generation. All baseline check-integrity probes now pass. Portable configuration joins this transaction in REV-11.
+
+REV-03 implemented with the archive preflight in the preceding checkpoint. Full generation stops on original errors. Settings offers named exclusions and explicit partial approval, with separate filenames and reminder behavior. Added restore confirmation and summary to settings and feedback to file import.

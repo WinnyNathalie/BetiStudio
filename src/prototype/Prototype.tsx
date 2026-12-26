@@ -1168,7 +1168,10 @@ export function Prototype() {
       setBusy(true);
       setError("");
       restoreWorkspaceArchive(first, { conflictMode: "preserve" })
-        .then(() => home())
+        .then((res) => {
+          home();
+          window.alert(`Workspace records imported ${res.imported}, kept ${res.preserved}, skipped ${res.skipped}. Projects excluded from archive: ${res.omitted.length}.`);
+        })
         .catch((e) =>
           setError(
             e instanceof Error

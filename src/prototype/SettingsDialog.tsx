@@ -195,8 +195,9 @@ export function SettingsDialog({
     const ctrl = new AbortController();
     workspaceAbort.current = ctrl;
     try {
-      const { blob, projectCount: count, filename } =
+      const { blob, projectCount: count, filename, omitted } =
         await buildWorkspaceArchive({
+          approvePartial: (issues) => window.confirm("Unavailable projects and their history will be excluded:\n"+issues.join("\n")+"\nGenerate a partial backup?"),
           signal: ctrl.signal,
           onProgress: (stage, done, total) =>
             setWorkspaceStatus(`${stage} (${done}/${total})`),
@@ -209,7 +210,7 @@ export function SettingsDialog({
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       setPrefs(loadPrefs());
       setNotice(
-        `Generated workspace backup with ${count} project${count === 1 ? "" : "s"}. Store this file safely outside your browser.`,
+        `Generated ${omitted.length ? "partial ("+omitted.length+" excluded)" : "complete"} workspace backup with ${count} project${count === 1 ? "" : "s"}. Store this file safely outside your browser.`,
       );
     } catch (e) {
       setError(
@@ -233,6 +234,7 @@ export function SettingsDialog({
     try {
       const res = await restoreWorkspaceArchive(file, {
         conflictMode,
+        confirmedReplace: conflictMode === "replace" && window.confirm("Replace conflicting projects, originals, history, presets and settings? Existing changes to those records will be lost."),
         signal: ctrl.signal,
         onProgress: (stage, done, total) =>
           setWorkspaceStatus(`${stage} (${done}/${total})`),
@@ -240,9 +242,8 @@ export function SettingsDialog({
       setCustomCount(await looks.count());
       setBreakdown(await getStorageBreakdown());
       onWorkspaceChanged?.();
-      setNotice(
-        `Restored ${res.importedProjects} project${res.importedProjects === 1 ? "" : "s"}${res.skippedProjects ? ` (${res.skippedProjects} existing kept)` : ""}, ${res.importedFolders} folder${res.importedFolders === 1 ? "" : "s"}, and ${res.importedLooks} preset${res.importedLooks === 1 ? "" : "s"}.`,
-      );
+      setPrefs(loadPrefs());
+      setNotice(`Workspace records imported ${res.imported}, kept ${res.preserved}, replaced ${res.replaced}, skipped ${res.skipped}, failed ${res.failed}. ${res.omitted.length ? "Partial archive. Excluded projects: "+res.omitted.join(", ") : ""}`);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not restore workspace backup.",
