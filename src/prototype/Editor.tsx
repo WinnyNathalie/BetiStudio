@@ -1,3 +1,4 @@
+import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
 
 import { gradingKeys, effectKeys } from "../finishing";
@@ -11,7 +12,6 @@ import { analyzeBitmapAutoTone } from "../autotone";
 import { sampleBitmapNeutral } from "../whitebalance";
 import {
   composeExportCanvas,
-  computeFramedDimensions,
   hasBrandContent,
   loadBrandKit,
   type FrameStyle,
@@ -63,7 +63,6 @@ import {
 } from "lucide-react";
 import {
   geometry,
-  outputSize,
   defaultFrame,
   type Frame,
   initialEdit,
@@ -561,29 +560,9 @@ export function Editor({
     !pickingWb &&
     viewport.zoom === 100 &&
     (slackX > 0.5 || slackY > 0.5);
-  const limit =
-    size === "original"
-      ? Infinity
-      : size === "custom"
-        ? longEdge
-        : Number(size);
-  const baseOutput = crop ? outputSize(crop, limit, size === "custom") : null;
-  const framedLayout = baseOutput
-    ? computeFramedDimensions(baseOutput.width, baseOutput.height, frameStyle)
-    : null;
-  const output = framedLayout
-    ? { width: framedLayout.canvasWidth, height: framedLayout.canvasHeight }
-    : null;
-  const invalid =
-    !baseOutput ||
-    baseOutput.width * baseOutput.height > 24000000 ||
-    Math.max(baseOutput.width, baseOutput.height) > 10000 ||
-    !output ||
-    !Number.isInteger(output.width) ||
-    !Number.isInteger(output.height) ||
-    output.width * output.height > 24000000 ||
-    Math.max(output.width, output.height) > 10000 ||
-    (size === "custom" && (!Number.isInteger(longEdge) || longEdge < 1));
+  const { limit, baseOutput, output, invalid } = exportPlan(
+    crop, size, longEdge, frameStyle,
+  );
 
   useEffect(() => {
     if (!exportOpen || !bitmap) {

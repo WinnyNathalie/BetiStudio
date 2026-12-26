@@ -78,13 +78,14 @@ export function adjustPixels(
   width = data.length / 4,
 ) {
   if (Object.values(a).every((v) => v === 0)) return;
+  const contrast = 1 + a.contrast / 100;
   const transform = colorTransform(a);
   const grade = gradingTable(a);
+  const exposure = Math.pow(2, a.exposure);
   for (let i = 0; i < data.length; i += 4) {
     let r = linear(data[i] / 255),
       g = linear(data[i + 1] / 255),
       b = linear(data[i + 2] / 255);
-    const exposure = Math.pow(2, a.exposure);
     r *= exposure;
     g *= exposure;
     b *= exposure;
@@ -95,7 +96,6 @@ export function adjustPixels(
       (a.highlights / 100) * Math.pow(clamp(lum), 2) * 0.35 +
       (a.whites / 100) * Math.pow(clamp(lum), 4) * 0.25 +
       (a.blacks / 100) * Math.pow(1 - clamp(lum), 4) * 0.2;
-    const contrast = 1 + a.contrast / 100;
     r = (r + tone - 0.18) * contrast + 0.18;
     g = (g + tone - 0.18) * contrast + 0.18;
     b = (b + tone - 0.18) * contrast + 0.18;
@@ -192,6 +192,14 @@ export function outputSize(
     height: Math.max(1, Math.round(rect.height * scale)),
   };
 }
+export function validCanvasSize(size: {width: number; height: number} | null) {
+  if (!size) return false;
+  const { width, height } = size;
+  return Number.isInteger(width) && Number.isInteger(height) &&
+    Math.min(width, height) >= 1 && Math.max(width, height) <= 10000 &&
+    width * height <= 24000000;
+}
+
 export function render(
   image: ImageBitmap,
   edit: Edit,
@@ -204,7 +212,7 @@ export function render(
 ): HTMLCanvasElement {
   const crop = geometry(image, edit);
   const { width, height } = outputSize(crop, maxSide, upscale);
-  if (width * height > 24000000 || Math.max(width, height) > 10000)
+  if (!validCanvasSize({ width, height }))
     throw Error("Choose a smaller size (24 MP and 10,000 px maximum).");
   const canvas = document.createElement("canvas");
   canvas.width = width;
