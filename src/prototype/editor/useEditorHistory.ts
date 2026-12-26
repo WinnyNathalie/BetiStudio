@@ -1,21 +1,53 @@
 import { useCallback, useRef, useState } from "react";
 import type { Adjustments, Edit } from "../../engine";
+import type { HistoryEntry } from "./HistorySnapshotsDialog";
 
 export type AdjustmentKey = keyof Adjustments;
+
+function describeChange(prev: Edit, next: Edit): string {
+  if (prev.ratio !== next.ratio) return `Crop ratio ${next.ratio}`;
+  if (prev.rotation !== next.rotation) return `Rotate ${next.rotation}°`;
+  if (prev.flipX !== next.flipX) return "Flip horizontal";
+  if (prev.flipY !== next.flipY) return "Flip vertical";
+  if (prev.frame.angle !== next.frame.angle)
+    return `Straighten ${next.frame.angle}°`;
+  if (JSON.stringify(prev.frame) !== JSON.stringify(next.frame))
+    return "Adjust crop frame";
+  if (JSON.stringify(prev.masks) !== JSON.stringify(next.masks))
+    return "Update local mask";
+
+  const changed: AdjustmentKey[] = [];
+  for (const key of Object.keys(next.adjustments) as AdjustmentKey[]) {
+    if (prev.adjustments[key] !== next.adjustments[key]) {
+      changed.push(key);
+    }
+  }
+  if (changed.length === 1) {
+    const k = changed[0];
+    const v = next.adjustments[k];
+    const label = k.charAt(0).toUpperCase() + k.slice(1);
+    return `${label} ${v > 0 ? "+" : ""}${v}`;
+  }
+  if (changed.length > 1) return `Updated ${changed.length} adjustments`;
+  return "Edit photo";
+}
 
 export function useEditorHistory(
   initial: Edit,
   onEditChange: (next: Edit) => void,
 ) {
   const [edit, setEdit] = useState<Edit>(initial);
-  const [history, setHistory] = useState<Edit[]>([]);
-  const [redo, setRedo] = useState<Edit[]>([]);
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [redoEntries, setRedoEntries] = useState<HistoryEntry[]>([]);
   const [interacting, setInteracting] = useState(false);
 
   const current = useRef<Edit>(initial);
   const transaction = useRef<Edit | null>(null);
   const onEditChangeRef = useRef(onEditChange);
   onEditChangeRef.current = onEditChange;
+
+  const history = historyEntries.map((e) => e.edit);
+  const redo = redoEntries.map((e) => e.edit);
 
   const update = useCallback((next: Edit) => {
     current.current = next;
@@ -24,11 +56,15 @@ export function useEditorHistory(
   }, []);
 
   const commit = useCallback(
-    (next: Edit) => {
+    (next: Edit, customLabel?: string) => {
       if (JSON.stringify(current.current) === JSON.stringify(next)) return;
       const previous = current.current;
-      setHistory((h) => [...h.slice(-49), previous]);
-      setRedo([]);
+      const label = customLabel ?? describeChange(previous, next);
+      setHistoryEntries((h) => [
+        ...h.slice(-49),
+        { edit: previous, label, at: Date.now() },
+      ]);
+      setRedoEntries([]);
       update(next);
     },
     [update],
@@ -44,8 +80,12 @@ export function useEditorHistory(
     const start = transaction.current;
     transaction.current = null;
     if (start && JSON.stringify(start) !== JSON.stringify(current.current)) {
-      setHistory((h) => [...h.slice(-49), start]);
-      setRedo([]);
+      const label = describeChange(start, current.current);
+      setHistoryEntries((h) => [
+        ...h.slice(-49),
+        { edit: start, label, at: Date.now() },
+      ]);
+      setRedoEntries([]);
     }
   }, []);
 
@@ -81,28 +121,51 @@ export function useEditorHistory(
   );
 
   const undo = useCallback(() => {
-    if (!history.length) return;
+    if (!historyEntries.length) return;
     const previous = current.current;
-    const target = history[history.length - 1];
-    setRedo((f) => [previous, ...f]);
-    update(target);
-    setHistory((h) => h.slice(0, -1));
-  }, [history, update]);
+    const last = historyEntries[historyEntries.length - 1];
+    setRedoEntries((f) => [
+      { edit: previous, label: last.label, at: Date.now() },
+      ...f,
+    ]);
+    update(last.edit);
+    setHistoryEntries((h) => h.slice(0, -1));
+  }, [historyEntries, update]);
 
   const forward = useCallback(() => {
-    if (!redo.length) return;
+    if (!redoEntries.length) return;
     const previous = current.current;
-    const target = redo[0];
-    setHistory((h) => [...h, previous]);
-    update(target);
-    setRedo((f) => f.slice(1));
-  }, [redo, update]);
+    const first = redoEntries[0];
+    setHistoryEntries((h) => [
+      ...h,
+      { edit: previous, label: first.label, at: Date.now() },
+    ]);
+    update(first.edit);
+    setRedoEntries((f) => f.slice(1));
+  }, [redoEntries, update]);
+
+  const jumpHistory = useCallback(
+    (targetIndex: number) => {
+      if (targetIndex < 0 || targetIndex >= historyEntries.length) return;
+      const target = historyEntries[targetIndex];
+      const movedToRedo: HistoryEntry[] = [
+        ...historyEntries.slice(targetIndex + 1),
+        { edit: current.current, label: "Current state", at: Date.now() },
+      ];
+      setHistoryEntries(historyEntries.slice(0, targetIndex));
+      setRedoEntries((f) => [...movedToRedo, ...f]);
+      update(target.edit);
+    },
+    [historyEntries, update],
+  );
 
   return {
     edit,
     current,
     history,
     redo,
+    historyEntries,
+    redoEntries,
     interacting,
     update,
     commit,
@@ -113,5 +176,6 @@ export function useEditorHistory(
     resetFields,
     undo,
     forward,
+    jumpHistory,
   };
 }

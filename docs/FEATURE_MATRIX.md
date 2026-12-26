@@ -15,16 +15,16 @@ Last updated: 2026-12-26
 | FR-40 | Automatic Recovery | Phase 03 | Complete | `feature/phase-03-data-safety` |
 | FR-41 | Backup Reminder | Phase 03 | Complete | `feature/phase-03-data-safety` |
 | FR-42 | Project Version History | Phase 03 | Complete | `feature/phase-03-data-safety` |
-| FR-01 | History Panel | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-02 | Snapshots | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-03 | Compare Versions | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-04 | Fullscreen Editing | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-05 | Selective Copy and Paste | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-06 | True 100% Zoom | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-07 | Mouse Wheel Adjustment | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-08 | Temporary Disable Adjustment | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-09 | Recent Presets | Phase 04 | Pending | `feature/phase-04-editing-experience` |
-| FR-10 | Custom Keyboard Shortcuts | Phase 04 | Pending | `feature/phase-04-editing-experience` |
+| FR-01 | History Panel | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-02 | Snapshots | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-03 | Compare Versions | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-04 | Fullscreen Editing | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-05 | Selective Copy and Paste | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-06 | True 100% Zoom | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-07 | Mouse Wheel Adjustment | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-08 | Temporary Disable Adjustment | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-09 | Recent Presets | Phase 04 | Complete | `feature/phase-04-editing-experience` |
+| FR-10 | Custom Keyboard Shortcuts | Phase 04 | Complete | `feature/phase-04-editing-experience` |
 | FR-26 | Batch Watermark | Phase 05 | Pending | `feature/phase-05-batch-export` |
 | FR-27 | Batch Social Framing | Phase 05 | Pending | `feature/phase-05-batch-export` |
 | FR-28 | Multi-Size Export | Phase 05 | Pending | `feature/phase-05-batch-export` |

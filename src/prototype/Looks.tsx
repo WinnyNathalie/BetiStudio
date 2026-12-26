@@ -2,6 +2,12 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import { liveQuery } from "dexie";
 import { X, Star } from "lucide-react";
 import { looks, stars } from "../projects";
+import {
+  clearRecentPresets,
+  loadRecentPresets,
+  recordRecentPreset,
+  removeRecentPreset,
+} from "../recentPresets";
 import { initialEdit, render, type Edit, type Adjustments } from "../engine";
 import {
   parseRecipe,
@@ -124,7 +130,13 @@ export function Looks({
   const [draft, setDraft] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState("");
+  const [recentIds, setRecentIds] = useState<string[]>(() =>
+    loadRecentPresets(),
+  );
   const file = useRef<HTMLInputElement>(null);
+  const recentLooks = recentIds
+    .map((rid) => list.find((item) => item.id === rid))
+    .filter((item): item is Look => Boolean(item));
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -368,6 +380,44 @@ export function Looks({
                   <option key={c}>{c}</option>
                 ))}
               </select>
+              {recentLooks.length > 0 && (
+                <div className="org-toolbar" aria-label="Recent presets">
+                  <span style={{ fontSize: 11, fontWeight: 700, color: "#4f5f73" }}>
+                    Recent:
+                  </span>
+                  {recentLooks.map((item) => (
+                    <span
+                      key={item.id}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 2 }}
+                    >
+                      <button
+                        type="button"
+                        className="org-chip"
+                        aria-pressed={id === item.id}
+                        onClick={() => setId(item.id)}
+                      >
+                        {item.name}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ width: 22, height: 22 }}
+                        aria-label={"Remove " + item.name + " from recent"}
+                        onClick={() => setRecentIds(removeRecentPreset(item.id))}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    className="text-action"
+                    onClick={() => setRecentIds(clearRecentPresets())}
+                  >
+                    Clear recent
+                  </button>
+                </div>
+              )}
               <div className="look-options">
                 {visible.map((item) => (
                   <button
@@ -538,6 +588,9 @@ export function Looks({
                   <button
                     className="primary button"
                     onClick={() => {
+                      if (!recipe && selected) {
+                        setRecentIds(recordRecentPreset(selected.id));
+                      }
                       onApply(values);
                       close();
                     }}

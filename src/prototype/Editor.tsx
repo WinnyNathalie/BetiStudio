@@ -3,9 +3,24 @@ import { BrushPanel, useBrush } from "./Brush";
 import { CompareOverlay, type CanvasBox } from "./editor/CompareOverlay";
 import { EditorToolbar } from "./editor/EditorToolbar";
 import { ExportDialog } from "./editor/ExportDialog";
+import { HistorySnapshotsDialog } from "./editor/HistorySnapshotsDialog";
+import { SelectiveCopyDialog } from "./editor/SelectiveCopyDialog";
 import { VersionsDialog } from "./editor/VersionsDialog";
 import { useEditorHistory } from "./editor/useEditorHistory";
 import { useExportPreview } from "./editor/useExportPreview";
+import {
+  applyDisabledGroups,
+  type AdjustmentGroupId,
+} from "../adjustmentGroups";
+import {
+  applySelectivePaste,
+  extractSelectiveCopy,
+  loadSelectiveClipboard,
+  saveSelectiveClipboard,
+  type CopyCategory,
+} from "../selectiveCopy";
+import { eventToCombo, loadShortcuts } from "../shortcuts";
+import type { ProjectSnapshot } from "../projects";
 import {
   clearRecoveryDraft,
   loadRecoveryDraft,
@@ -145,6 +160,8 @@ export function Editor({
     current,
     history,
     redo,
+    historyEntries,
+    redoEntries,
     interacting,
     update,
     commit,
@@ -155,6 +172,7 @@ export function Editor({
     resetFields,
     undo,
     forward,
+    jumpHistory,
   } = useEditorHistory(session.project.edit, (next) =>
     autosave.change({ edit: next }),
   );
@@ -180,6 +198,14 @@ export function Editor({
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
+    [compareSnapshot, setCompareSnapshot] = useState<ProjectSnapshot | null>(null),
+    [fullscreen, setFullscreen] = useState(false),
+    [pixelZoom, setPixelZoom] = useState(false),
+    [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
+      () => new Set(),
+    ),
     [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(() => {
       const draft = loadRecoveryDraft(session.project.id);
       if (
@@ -292,15 +318,26 @@ export function Editor({
       loaded?.close();
     };
   }, [session]);
+  const effectiveEdit = applyDisabledGroups(edit, disabledGroups);
+
   useEffect(() => {
     if (!bitmap || !canvas.current) return;
-    const previewMaxSide = interacting ? 720 : 1200;
+    const targetCrop = geometry(bitmap, effectiveEdit);
+    const nativeMaxSide = Math.min(
+      4000,
+      Math.max(1200, Math.round(Math.max(targetCrop.width, targetCrop.height))),
+    );
+    const previewMaxSide = interacting
+      ? 720
+      : pixelZoom
+        ? nativeMaxSide
+        : 1200;
     const id = requestAnimationFrame(() => {
       try {
         let overlay: HTMLCanvasElement | undefined;
         const out = render(
           bitmap,
-          edit,
+          effectiveEdit,
           previewMaxSide,
           showingOriginal,
           false,
@@ -319,7 +356,9 @@ export function Editor({
         const ctx = target.getContext("2d")!;
         ctx.drawImage(out, 0, 0);
         if (splitOpen && !showingOriginal) {
-          const orig = render(bitmap, edit, previewMaxSide, true);
+          const orig = compareSnapshot
+            ? render(bitmap, compareSnapshot.edit, previewMaxSide, false)
+            : render(bitmap, effectiveEdit, previewMaxSide, true);
           const splitX = Math.round((out.width * splitPos) / 100);
           ctx.save();
           ctx.beginPath();
@@ -363,8 +402,10 @@ export function Editor({
     return () => cancelAnimationFrame(id);
   }, [
     bitmap,
-    edit,
+    effectiveEdit,
     interacting,
+    pixelZoom,
+    compareSnapshot,
     showingOriginal,
     showMask,
     matrix,
@@ -465,38 +506,86 @@ export function Editor({
       return false;
     }
     function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && fullscreen) {
+        setFullscreen(false);
+        setPanel(true);
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        return;
+      }
       if (e.key === "Escape" && pickingWb) {
         setPickingWb(false);
         return;
       }
-      if (exportOpen || library || helpOpen || isTextEntry(e.target)) return;
-      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (
+        exportOpen ||
+        library ||
+        helpOpen ||
+        historyOpen ||
+        versionsOpen ||
+        selectiveMode ||
+        isTextEntry(e.target)
+      )
+        return;
+      const shortcuts = loadShortcuts();
+      const combo = eventToCombo(e);
+      if (combo === shortcuts.help) {
         e.preventDefault();
         setHelpOpen(true);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+      if (combo === shortcuts.fullscreen) {
+        e.preventDefault();
+        setFullscreen((prev) => {
+          const next = !prev;
+          setPanel(!next);
+          if (next) {
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          } else if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+          }
+          return next;
+        });
+        return;
+      }
+      if (combo === shortcuts.splitToggle) {
+        e.preventDefault();
+        setSplitOpen((s) => !s);
+        setCompare(false);
+        return;
+      }
+      if (combo === shortcuts.zoom100) {
+        e.preventDefault();
+        setPixelZoom((z) => {
+          const next = !z;
+          if (next) viewport.step(1);
+          else viewport.reset();
+          return next;
+        });
+        return;
+      }
+      if (combo === shortcuts.copyEdits) {
         e.preventDefault();
         copyEdits();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "v") {
+      if (combo === shortcuts.pasteEdits) {
         e.preventDefault();
         pasteEdits();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) forward();
-        else undo();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      if (combo === shortcuts.redo || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y")) {
         e.preventDefault();
         forward();
         return;
       }
-      if (e.key === "\\" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (combo === shortcuts.undo) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (combo === shortcuts.compareHold) {
         if (!e.repeat) setPeek(true);
         return;
       }
@@ -1268,7 +1357,13 @@ export function Editor({
             )}
           </div>
           <div className="stage-bottom">
-            <span>Preview</span>
+            <span>
+              {compareSnapshot
+                ? `Comparing: ${compareSnapshot.name}`
+                : pixelZoom
+                  ? "1:1 Pixels"
+                  : "Preview"}
+            </span>
             <div className="zoom">
               <IconButton label="Zoom out" onClick={() => viewport.step(-0.25)}>
                 <Minus size={15} />
@@ -1277,7 +1372,30 @@ export function Editor({
               <IconButton label="Zoom in" onClick={() => viewport.step(0.25)}>
                 <Plus size={15} />
               </IconButton>
-              <IconButton label="Fit photo" onClick={viewport.reset}>
+              <button
+                type="button"
+                className={"org-chip" + (pixelZoom ? " active" : "")}
+                style={{ minHeight: 28, padding: "0 8px", fontSize: 11 }}
+                aria-pressed={pixelZoom}
+                title="True 1:1 pixel inspection (1)"
+                onClick={() => {
+                  setPixelZoom((z) => {
+                    const next = !z;
+                    if (next && viewport.zoom === 100) viewport.step(1);
+                    else if (!next) viewport.reset();
+                    return next;
+                  });
+                }}
+              >
+                1:1
+              </button>
+              <IconButton
+                label="Fit photo"
+                onClick={() => {
+                  setPixelZoom(false);
+                  viewport.reset();
+                }}
+              >
                 <Maximize size={15} />
               </IconButton>
             </div>
@@ -1291,6 +1409,43 @@ export function Editor({
               <h2>{tool}</h2>
             </div>
             <div>
+              {(tool === "Light" || tool === "Color") && (
+                <button
+                  type="button"
+                  className="reset-link"
+                  aria-pressed={disabledGroups.has(
+                    tool === "Light"
+                      ? "Light"
+                      : mode === "Basic"
+                        ? "Color"
+                        : mode,
+                  )}
+                  onClick={() => {
+                    const gid: AdjustmentGroupId =
+                      tool === "Light"
+                        ? "Light"
+                        : mode === "Basic"
+                          ? "Color"
+                          : mode;
+                    setDisabledGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(gid)) next.delete(gid);
+                      else next.add(gid);
+                      return next;
+                    });
+                  }}
+                >
+                  {disabledGroups.has(
+                    tool === "Light"
+                      ? "Light"
+                      : mode === "Basic"
+                        ? "Color"
+                        : mode,
+                  )
+                    ? "Enable"
+                    : "Bypass"}
+                </button>
+              )}
               <button className="reset-link" onClick={categoryReset}>
                 Reset
               </button>
@@ -1561,6 +1716,39 @@ export function Editor({
                           onKeyDown={begin}
                           onKeyUp={end}
                           onBlur={end}
+                          onWheel={(e) => {
+                            if (document.activeElement !== e.currentTarget)
+                              return;
+                            e.preventDefault();
+                            const baseStep = key === "exposure" ? 0.05 : 1;
+                            const step = e.shiftKey ? baseStep : baseStep * 2;
+                            const minVal =
+                              key === "exposure"
+                                ? -3
+                                : key === "sharpening"
+                                  ? 0
+                                  : -100;
+                            const maxVal = key === "exposure" ? 3 : 100;
+                            const dir = e.deltaY < 0 ? 1 : -1;
+                            const nextVal = Math.max(
+                              minVal,
+                              Math.min(
+                                maxVal,
+                                Number(
+                                  (edit.adjustments[key] + dir * step).toFixed(
+                                    2,
+                                  ),
+                                ),
+                              ),
+                            );
+                            commit({
+                              ...current.current,
+                              adjustments: {
+                                ...current.current.adjustments,
+                                [key]: nextVal,
+                              },
+                            });
+                          }}
                           onChange={(e) =>
                             setValue(key, Number(e.target.value))
                           }
@@ -1592,12 +1780,35 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setVersionsOpen(true)}
-              >
-                Version checkpoints
-              </button>
+              <div className="quick-edit-actions">
+                <button
+                  type="button"
+                  onClick={() => setSelectiveMode("copy")}
+                >
+                  Selective copy…
+                </button>
+                <button
+                  type="button"
+                  disabled={!loadSelectiveClipboard()}
+                  onClick={() => setSelectiveMode("paste")}
+                >
+                  Selective paste…
+                </button>
+              </div>
+              <div className="quick-edit-actions">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  History &amp; Snapshots
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVersionsOpen(true)}
+                >
+                  Checkpoints
+                </button>
+              </div>
               <button onClick={() => commit(initialEdit())}>
                 Reset all edits
               </button>
@@ -1625,6 +1836,55 @@ export function Editor({
         {lookTools}
       </nav>
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {historyOpen && (
+        <HistorySnapshotsDialog
+          projectId={session.project.id}
+          currentEdit={current.current}
+          historyEntries={historyEntries}
+          redoEntries={redoEntries}
+          compareSnapshotId={compareSnapshot?.id ?? null}
+          onJumpHistory={jumpHistory}
+          onApplySnapshot={(snapEdit, snapName) => {
+            commit(snapEdit, `Snapshot: ${snapName}`);
+            setToast(`Restored snapshot "${snapName}"`);
+          }}
+          onCompareSnapshot={(snap) => {
+            setCompareSnapshot(snap);
+            if (snap) {
+              setSplitOpen(true);
+              setCompare(false);
+              setToast(`Comparing with "${snap.name}"`);
+            }
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+      {selectiveMode && (
+        <SelectiveCopyDialog
+          mode={selectiveMode}
+          initialCategories={
+            selectiveMode === "paste"
+              ? (loadSelectiveClipboard()?.categories ?? ["light", "color"])
+              : ["light", "whiteBalance", "color", "hsl", "curves", "grading", "effects"]
+          }
+          onConfirm={(cats: CopyCategory[]) => {
+            if (selectiveMode === "copy") {
+              const payload = extractSelectiveCopy(current.current, cats);
+              saveSelectiveClipboard(payload);
+              setToast(`Copied ${cats.length} group${cats.length === 1 ? "" : "s"}`);
+            } else {
+              const clip = loadSelectiveClipboard();
+              if (!clip) return;
+              commit(
+                applySelectivePaste(current.current, clip, cats),
+                `Selective paste (${cats.length} groups)`,
+              );
+              setToast(`Pasted ${cats.length} group${cats.length === 1 ? "" : "s"}`);
+            }
+          }}
+          onClose={() => setSelectiveMode(null)}
+        />
+      )}
       {versionsOpen && (
         <VersionsDialog
           projectId={session.project.id}
