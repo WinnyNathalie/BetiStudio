@@ -1,4 +1,4 @@
-import { Batch } from "./Batch";
+import { lazy, Suspense, type ComponentType } from "react";
 import { Offline } from "./Offline";
 import { SettingsDialog } from "./SettingsDialog";
 import { BrandKitDialog } from "./BrandKitDialog";
@@ -51,7 +51,7 @@ import {
 import { restoreWorkspaceArchive } from "../workspaceBackup";
 import "./phase03.css";
 import { useEffect, useRef, useState } from "react";
-import { Editor } from "./Editor";
+
 import {
   ArrowRight,
   CircleHelp,
@@ -98,6 +98,34 @@ type LibraryProps = {
   restore: (file: File) => void;
   dropFiles: (files: FileList) => void;
 };
+// Retry only failed imports. A mounted editor never gets replaced by the loader.
+function deferred<P extends object>(load: () => Promise<ComponentType<P>>) {
+  const create = () => lazy(async () => {
+    try {
+      return { default: await load() };
+    } catch {
+      return { default: Failed };
+    }
+  });
+  function Failed(props: P): React.ReactElement {
+    const [retry, setRetry] = useState<ComponentType<P> | null>(null);
+    if (retry) {
+      const Feature = retry;
+      return <Feature {...props} />;
+    }
+    return (
+      <div className="notice" role="alert">
+        Could not load this feature.
+        <button onClick={() => setRetry(() => create())}>Retry</button>
+        <button onClick={() => location.reload()}>Reload</button>
+      </div>
+    );
+  }
+  return create();
+}
+const Editor = deferred(() => import("./Editor").then(m => m.Editor));
+const Batch = deferred(() => import("./Batch").then(m => m.Batch));
+
 function HomeView({
   refresh,
   items,
@@ -467,17 +495,19 @@ function HomeView({
         </div>
       )}
       {batch && (
-        <Batch
-          projects={items}
-          close={(saved) => {
-            setBatch(false);
-            if (saved) {
-              setView("projects");
-              setQuery("");
-              refresh();
-            }
-          }}
-        />
+        <Suspense fallback={<div className="loading-project">Opening...</div>}>
+          <Batch
+            projects={items}
+            close={(saved) => {
+              setBatch(false);
+              if (saved) {
+                setView("projects");
+                setQuery("");
+                refresh();
+              }
+            }}
+          />
+        </Suspense>
       )}
       {library && (
         <Looks
@@ -1217,12 +1247,14 @@ export function Prototype() {
       )}
       {busy && <div className="loading-project">Opening…</div>}
       {session ? (
-        <Editor
-          key={session.project.id}
-          session={session}
-          onBack={home}
-          onImport={importPhoto}
-        />
+        <Suspense fallback={<div className="loading-project">Opening...</div>}>
+          <Editor
+            key={session.project.id}
+            session={session}
+            onBack={home}
+            onImport={importPhoto}
+          />
+        </Suspense>
       ) : (
         !busy && (
           <HomeView
