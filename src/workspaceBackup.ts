@@ -1,8 +1,7 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { loadBrandKit, saveBrandKit, type BrandKitConfig } from "./brand";
-import { loadPrefs, recordBackupGenerated, savePrefs, type BetiPrefs } from "./prefs";
 import {
   db,
+  decodePhoto,
+  randomId,
   foldersTable,
   looks,
   originalsTable,
@@ -20,7 +19,8 @@ import type { Look } from "./recipes";
 export type WorkspaceConflictMode = "preserve" | "replace";
 
 export type WorkspaceManifest = {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
+  omitted?: string[];
   kind: "beti-workspace-backup";
   exportedAt: number;
   projects: (Project & {
@@ -35,261 +35,459 @@ export type WorkspaceManifest = {
   looks: Look[];
   favorites: string[];
   brandKit: BrandKitConfig;
-  prefs: BetiPrefs;
+  prefs: Partial<BetiPrefs>;
 };
 
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
-  for (let i = 0; i < 8; i++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
-  return n;
-});
+import { loadBrandKit, type BrandKitConfig } from "./brand";
+import { loadPrefs, recordBackupGenerated, type BetiPrefs } from "./prefs";
+import {
+  assemble,
+  checksum,
+  readZip,
+  check,
+  maxArchive,
+  maxManifest,
+  maxPhoto,
+  maxProjects,
+  type Part,
+  type Progress,
+} from "./workspaceZip";
+export { crc32Bytes } from "./workspaceZip";
+import { decodeEdit, encodeEdit } from "./editCodec";
+import { parseRecipe, builtins } from "./recipes";
 
-export function crc32Bytes(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+const tables = [
+  projectsTable,
+  originalsTable,
+  foldersTable,
+  versionsTable,
+  snapshotsTable,
+  looks,
+  stars,
+];
+const extensions = new Map([
+  ["image/png", "png"],
+  ["image/jpeg", "jpg"],
+  ["image/webp", "webp"],
+]);
+function path(id: string, mime: string) {
+  return "originals/" + id + "." + extensions.get(mime);
+}
+function valid(
+  ok: unknown,
+  message = "Invalid workspace record or reference.",
+): asserts ok {
+  if (!ok) throw Error(message);
+}
+function label(v: unknown, max = 256) {
+  return typeof v === "string" && v.trim() && v.length <= max;
+}
+function time(v: number) {
+  return Number.isSafeInteger(v) && v >= 0;
+}
+function index(rows: { id: string }[]) {
+  valid(Array.isArray(rows) && rows.length <= 10000);
+  const ids = new Set<string>();
+  for (const { id } of rows) {
+    valid(
+      typeof id === "string" &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(id) &&
+        !ids.has(id),
+      "Invalid or duplicate workspace ID.",
+    );
+    ids.add(id);
   }
-  return ~crc >>> 0;
+  return ids;
+}
+function validate(m: WorkspaceManifest) {
+  valid(
+    m &&
+      [1, 2].includes(m.schemaVersion) &&
+      m.kind === "beti-workspace-backup" &&
+      time(m.exportedAt),
+  );
+  const projects = index(m.projects),
+    folders = index(m.folders),
+    custom = index(m.looks);
+  valid(projects.size <= maxProjects);
+  index(m.snapshots);
+  index(m.versions);
+  for (const f of m.folders)
+    valid(label(f.name, 60) && time(f.created) && time(f.updated));
+  for (const p of m.projects) {
+    valid(
+      p.version === 1 &&
+        label(p.name) &&
+        time(p.updated) &&
+        time(p.revision) &&
+        p.revision > 0 &&
+        typeof p.sample === "boolean" &&
+        typeof p.thumbnail === "string" &&
+        (!p.thumbnail ||
+          /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(
+            p.thumbnail,
+          )) &&
+        (p.folderId == null || folders.has(p.folderId)) &&
+        (p.favorite === undefined || typeof p.favorite === "boolean") &&
+        (p.deletedAt == null || time(p.deletedAt)) &&
+        (p.tags === undefined ||
+          (Array.isArray(p.tags) &&
+            p.tags.length <= 20 &&
+            p.tags.every((t) => label(t, 32)))) &&
+        extensions.has(p.originalType) &&
+        p.originalFile === path(p.id, p.originalType) &&
+        time(p.originalBytes) &&
+        p.originalBytes > 0 &&
+        p.originalBytes <= maxPhoto &&
+        time(p.originalCrc32) &&
+        p.originalCrc32 <= 0xffffffff,
+      "Invalid project: " + p.name,
+    );
+  }
+  for (const v of m.versions)
+    valid(projects.has(v.projectId) && label(v.label, 60) && time(v.created));
+  for (const v of m.snapshots)
+    valid(projects.has(v.projectId) && label(v.name, 60) && time(v.created));
+  const known = new Set(builtins.map((x) => x.id));
+  for (const {
+    id,
+    schemaVersion,
+    name,
+    adjustments,
+    category,
+    favorite,
+    hint,
+  } of m.looks) {
+    valid(
+      !known.has(id) &&
+        label(category) &&
+        (favorite === undefined || typeof favorite === "boolean") &&
+        (hint === undefined || typeof hint === "string"),
+    );
+    parseRecipe(JSON.stringify({ schemaVersion, name, adjustments }));
+  }
+  valid(
+    Array.isArray(m.favorites) &&
+      new Set(m.favorites).size === m.favorites.length &&
+      m.favorites.every((id) => known.has(id) || custom.has(id)),
+  );
+  if (m.omitted !== undefined)
+    valid(
+      Array.isArray(m.omitted) &&
+        m.omitted.length <= maxProjects &&
+        m.omitted.every((x) => label(x, 1024)),
+    );
 }
 
-function extForMime(mime: string): string {
-  if (mime === "image/png") return "png";
-  if (mime === "image/webp") return "webp";
-  return "jpg";
+export async function parseWorkspaceArchive(file: Blob, o: Progress = {}) {
+  const entries = await readZip(file, o);
+  const raw = entries.get("manifest.json")!.blob;
+  check(o, "Reading manifest");
+  const manifest: WorkspaceManifest = JSON.parse(
+    new TextDecoder("utf8", { fatal: true }).decode(await raw.arrayBuffer()),
+  );
+  validate(manifest);
+  valid(entries.size === manifest.projects.length + 1);
+  for (const p of manifest.projects) {
+    const part = entries.get(p.originalFile);
+    valid(
+      part &&
+        part.blob.size === p.originalBytes &&
+        part.crc === p.originalCrc32,
+      "Missing original or checksum mismatch: " + p.name,
+    );
+  }
+  for (const row of [
+    ...manifest.projects,
+    ...manifest.snapshots,
+    ...manifest.versions,
+  ]) {
+    check(o);
+    row.edit = decodeEdit(row.edit);
+  }
+  return { manifest, entries };
 }
 
-export async function buildWorkspaceArchive(options?: {
-  onProgress?: (stage: string, done: number, total: number) => void;
-  signal?: AbortSignal;
-}): Promise<{ blob: Blob; projectCount: number; filename: string }> {
-  const { onProgress, signal } = options ?? {};
-  const checkAbort = () => {
-    if (signal?.aborted) throw Error("Workspace backup cancelled.");
-  };
-
-  checkAbort();
-  onProgress?.("Reading workspace records…", 0, 1);
-
-  const [allProjects, allFolders, allVersions, allSnapshots, allLooks, allStars] =
-    await Promise.all([
+async function verifyPhoto(source: Blob) {
+  valid(
+    source instanceof Blob &&
+      source.size > 0 &&
+      source.size <= maxPhoto &&
+      extensions.has(source.type),
+    "Missing, empty, unsupported or oversized photo.",
+  );
+  const bytes = new Uint8Array(await source.slice(0, 12).arrayBuffer());
+  const magic = String.fromCharCode(...bytes);
+  valid(
+    source.type === "image/jpeg"
+      ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+      : source.type === "image/png"
+        ? magic.startsWith("\x89PNG\r\n\x1a\n")
+        : magic.startsWith("RIFF") && magic.endsWith("WEBP"),
+    "Photo format mismatch.",
+  );
+  const bitmap = await decodePhoto(source);
+  bitmap.close();
+}
+export async function buildWorkspaceArchive(
+  o: Progress & { approvePartial?: (issues: string[]) => boolean } = {},
+) {
+  check(o, "Reading workspace");
+  const exportedAt = Date.now();
+  const [
+    projects,
+    originals,
+    folders,
+    versions,
+    snapshots,
+    presets,
+    favorites,
+  ] = await db.transaction("r", tables, async () => {
+    for (const t of tables)
+      valid(
+        (await t.count()) <= (t === projectsTable ? maxProjects : 10000),
+        "Too many workspace records.",
+      );
+    return Promise.all([
       projectsTable.toArray(),
+      originalsTable.toArray(),
       foldersTable.toArray(),
       versionsTable.toArray(),
       snapshotsTable.toArray(),
       looks.toArray(),
       stars.toArray(),
     ]);
-
-  const files: Record<string, Uint8Array> = {};
-  const manifestProjects: WorkspaceManifest["projects"] = [];
-  const total = Math.max(1, allProjects.length);
-
-  for (let i = 0; i < allProjects.length; i++) {
-    checkAbort();
-    const proj = allProjects[i];
-    onProgress?.(`Packing ${proj.name}…`, i, total);
-    const orig = await originalsTable.get(proj.id);
-    if (!orig?.source) continue;
-    const bytes = new Uint8Array(await orig.source.arrayBuffer());
-    const mime = orig.source.type || "image/jpeg";
-    const originalFile = `originals/${proj.id}.${extForMime(mime)}`;
-    files[originalFile] = bytes;
-    manifestProjects.push({
-      ...proj,
-      originalFile,
-      originalType: mime,
-      originalBytes: bytes.byteLength,
-      originalCrc32: crc32Bytes(bytes),
-    });
-  }
-
-  checkAbort();
-  onProgress?.("Writing workspace manifest…", total, total);
-
+  });
+  const sources = new Map(originals.map((r) => [r.id, r.source]));
+  const omitted: string[] = [],
+    excluded = new Set<string>(),
+    parts: Part[] = [];
   const manifest: WorkspaceManifest = {
-    schemaVersion: 1,
     kind: "beti-workspace-backup",
-    exportedAt: Date.now(),
-    projects: manifestProjects,
-    folders: allFolders,
-    versions: allVersions,
-    snapshots: allSnapshots,
-    looks: allLooks,
-    favorites: allStars.map((s) => s.id),
+    schemaVersion: 2,
+    exportedAt,
+    projects: [],
+    folders,
+    versions,
+    snapshots,
+    looks: presets,
+    favorites: favorites.map((x) => x.id),
     brandKit: loadBrandKit(),
     prefs: loadPrefs(),
+    omitted,
   };
-
-  files["manifest.json"] = strToU8(JSON.stringify(manifest, null, 2));
-  const zipped = zipSync(files, { level: 0 });
-  const copy = new Uint8Array(zipped.byteLength);
-  copy.set(zipped);
-  const blob = new Blob([copy], { type: "application/octet-stream" });
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  recordBackupGenerated();
+  let bytes = 0;
+  for (const [i, p] of projects.entries()) {
+    check(o, "Checking " + p.name, i, projects.length);
+    const blob = sources.get(p.id);
+    sources.delete(p.id);
+    try {
+      valid(blob, "Missing original.");
+      await verifyPhoto(blob);
+      const name = path(p.id, blob.type),
+        crc = await checksum(blob, o, "Reading " + p.name);
+      parts.push({ name, blob, crc });
+      bytes += blob.size;
+      manifest.projects.push({
+        ...p,
+        originalType: blob.type,
+        originalFile: name,
+        originalBytes: blob.size,
+        originalCrc32: crc,
+      });
+    } catch (e) {
+      check(o);
+      excluded.add(p.id);
+      omitted.push(
+        p.name +
+          " (" +
+          p.id +
+          "): " +
+          (e instanceof Error ? e.message : "Unreadable photo"),
+      );
+    }
+    valid(bytes <= maxArchive, "Workspace exceeds 512 MiB.");
+  }
+  valid(!sources.size, "Orphaned workspace originals. Full backup stopped.");
+  if (omitted.length) {
+    if (!o.approvePartial)
+      throw Error("Workspace backup failed. " + omitted.join("\n"));
+    if (o.approvePartial([...omitted]) !== true)
+      throw new DOMException("Partial backup cancelled.", "AbortError");
+    manifest.versions = versions.filter((v) => !excluded.has(v.projectId));
+    manifest.snapshots = snapshots.filter((v) => !excluded.has(v.projectId));
+  }
+  validate(manifest);
+  check(o, "Writing manifest");
+  let used = 0;
+  function encode(row: Project | ProjectSnapshot | ProjectVersion) {
+    const record = { ...row, edit: encodeEdit(decodeEdit(row.edit)) };
+    used += JSON.stringify(record).length;
+    valid(used <= maxManifest, "Workspace manifest exceeds 32 MiB.");
+    return record;
+  }
+  const meta = new Blob([
+    JSON.stringify({
+      ...manifest,
+      projects: manifest.projects.map(encode),
+      versions: manifest.versions.map(encode),
+      snapshots: manifest.snapshots.map(encode),
+    }),
+  ]);
+  valid(meta.size <= maxManifest, "Workspace manifest exceeds 32 MiB.");
+  parts.push({
+    name: "manifest.json",
+    blob: meta,
+    crc: await checksum(meta, o, "Checking manifest"),
+  });
+  const blob = assemble(parts);
+  check(o, "Archive ready", 1, 1);
+  if (!omitted.length) recordBackupGenerated(exportedAt);
   return {
     blob,
-    projectCount: manifestProjects.length,
-    filename: `betistudio-workspace-${dateStamp}.betiworkspace`,
+    projectCount: manifest.projects.length,
+    omitted,
+    status: omitted.length ? "partial" : "complete",
+    filename:
+      "betistudio-workspace-" +
+      (omitted.length ? "partial-" : "") +
+      new Date(exportedAt).toISOString().slice(0, 10) +
+      ".betiworkspace",
   };
 }
-
-export function parseWorkspaceArchive(bytes: Uint8Array): {
-  manifest: WorkspaceManifest;
-  entries: Record<string, Uint8Array>;
-} {
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes);
-  } catch {
-    throw Error("Invalid or damaged .betiworkspace archive.");
-  }
-  const rawManifest = entries["manifest.json"];
-  if (!rawManifest) {
-    throw Error("Workspace backup is missing manifest.json.");
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(strFromU8(rawManifest));
-  } catch {
-    throw Error("Workspace manifest is corrupted.");
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw Error("Invalid workspace manifest format.");
-  }
-  const m = parsed as Partial<WorkspaceManifest>;
-  if (m.schemaVersion !== 1 || m.kind !== "beti-workspace-backup") {
-    throw Error("Unsupported BetiStudio workspace backup version.");
-  }
-  if (!Array.isArray(m.projects)) {
-    throw Error("Workspace manifest is missing projects.");
-  }
-
-  for (const p of m.projects) {
-    const origBytes = entries[p.originalFile];
-    if (!origBytes) {
-      throw Error(`Workspace backup is missing photo data for "${p.name}".`);
-    }
-    if (origBytes.byteLength !== p.originalBytes) {
-      throw Error(`Photo data size mismatch for "${p.name}".`);
-    }
-    if (crc32Bytes(origBytes) !== p.originalCrc32) {
-      throw Error(`Photo data checksum failed for "${p.name}".`);
-    }
-  }
-
-  return { manifest: m as WorkspaceManifest, entries };
+import Dexie, { type Table } from "dexie";
+export function counts() {
+  return { imported: 0, preserved: 0, replaced: 0, skipped: 0, failed: 0 };
 }
-
+export type Counts = ReturnType<typeof counts>;
 export async function restoreWorkspaceArchive(
   file: Blob,
-  options?: {
+  o: Progress & {
     conflictMode?: WorkspaceConflictMode;
-    onProgress?: (stage: string, done: number, total: number) => void;
-    signal?: AbortSignal;
-  },
-): Promise<{
-  importedProjects: number;
-  skippedProjects: number;
-  importedFolders: number;
-  importedLooks: number;
-}> {
-  const { conflictMode = "preserve", onProgress, signal } = options ?? {};
-  const checkAbort = () => {
-    if (signal?.aborted) throw Error("Workspace restore cancelled.");
+    confirmedReplace?: boolean;
+  } = {},
+) {
+  const replace = o.conflictMode === "replace";
+  valid(
+    !replace || o.confirmedReplace === true,
+    "Confirm replacement before restoring.",
+  );
+  check(o, "Validating archive");
+  const { manifest: m, entries } = await parseWorkspaceArchive(file, o);
+  const sources = new Map<string, Blob>();
+  for (const [i, p] of m.projects.entries()) {
+    check(o, "Checking " + p.name, i, m.projects.length);
+    const source = entries
+      .get(p.originalFile)!
+      .blob.slice(0, p.originalBytes, p.originalType);
+    await verifyPhoto(source);
+    sources.set(p.id, source);
+  }
+  const details = {
+    projects: counts(),
+    folders: counts(),
+    versions: counts(),
+    snapshots: counts(),
+    looks: counts(),
+    favorites: counts(),
   };
-
-  checkAbort();
-  onProgress?.("Validating workspace archive…", 0, 1);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const { manifest, entries } = parseWorkspaceArchive(bytes);
-
-  let importedProjects = 0;
-  let skippedProjects = 0;
-  const total = Math.max(1, manifest.projects.length);
-
-  await db.transaction(
-    "rw",
-    [
-      projectsTable,
-      originalsTable,
-      foldersTable,
-      versionsTable,
-      snapshotsTable,
-      looks,
-      stars,
-    ],
-    async () => {
-      if (Array.isArray(manifest.folders) && manifest.folders.length) {
-        for (const folder of manifest.folders) {
-          const exists = await foldersTable.get(folder.id);
-          if (!exists || conflictMode === "replace") {
-            await foldersTable.put(folder);
+  const incompatible = new Set<string>();
+  await db.transaction("rw", tables, async (tx) => {
+    const abort = () => tx.abort();
+    o.signal?.addEventListener("abort", abort, { once: true });
+    try {
+      check(o);
+      async function merge<T extends { id: string; projectId?: string }>(
+        table: Table<T, string>,
+        rows: T[],
+        stats: Counts,
+      ) {
+        for (const [i, row] of rows.entries()) {
+          check(o, "Restoring " + table.name, i, rows.length);
+          const existing = await table.get(row.id);
+          if (existing && existing.projectId !== row.projectId)
+            throw Error("Conflicting parent: " + row.id);
+          if (row.projectId && incompatible.has(row.projectId)) {
+            stats.skipped++;
+            continue;
+          }
+          if (existing && !replace) {
+            stats.preserved++;
+            continue;
+          }
+          await table.put(row);
+          stats[existing ? "replaced" : "imported"]++;
+        }
+      }
+      await merge(foldersTable, m.folders, details.folders);
+      for (const [i, entry] of m.projects.entries()) {
+        check(o, "Restoring " + entry.name, i, m.projects.length);
+        const {
+          id,
+          originalBytes,
+          originalType,
+          originalCrc32,
+          originalFile,
+          ...data
+        } = entry;
+        const old = await projectsTable.get(id),
+          photo = await originalsTable.get(id);
+        valid(!photo || old, "Original ID collision: " + originalFile);
+        if (old) {
+          const same =
+            photo?.source?.size === originalBytes &&
+            photo.source.type === originalType &&
+            (await Dexie.waitFor(
+              checksum(photo.source, o, "Comparing " + entry.name),
+              120000,
+            )) === originalCrc32;
+          if (!same) {
+            incompatible.add(id);
+            if (replace)
+              valid(
+                !(await snapshotsTable.where("projectId").equals(id).count()) &&
+                  !(await versionsTable.where("projectId").equals(id).count()),
+                "Cannot reassign history to a different original.",
+              );
+          }
+          if (!replace) {
+            details.projects.preserved++;
+            continue;
           }
         }
+        await originalsTable.put({ id, source: sources.get(id)! });
+        await projectsTable.put({
+          ...data,
+          id,
+          generation: randomId(),
+          revision: old ? old.revision + 1 : data.revision,
+        });
+        details.projects[old ? "replaced" : "imported"]++;
       }
-
-      for (let i = 0; i < manifest.projects.length; i++) {
-        checkAbort();
-        const entry = manifest.projects[i];
-        onProgress?.(`Restoring ${entry.name}…`, i + 1, total);
-        const existing = await projectsTable.get(entry.id);
-        if (existing && conflictMode === "preserve") {
-          skippedProjects += 1;
-          continue;
-        }
-        const origData = entries[entry.originalFile];
-        const copy = new Uint8Array(origData.byteLength);
-        copy.set(origData);
-        const source = new Blob([copy], { type: entry.originalType });
-        const cleanProject: Project = {
-          id: entry.id,
-          version: 1,
-          name: entry.name,
-          updated: entry.updated,
-          edit: entry.edit,
-          revision: Math.max(1, entry.revision || 1),
-          sample: Boolean(entry.sample),
-          thumbnail: entry.thumbnail,
-          folderId: entry.folderId ?? null,
-          tags: Array.isArray(entry.tags) ? entry.tags : [],
-          favorite: Boolean(entry.favorite),
-          deletedAt: entry.deletedAt ?? null,
-        };
-        await originalsTable.put({ id: cleanProject.id, source });
-        await projectsTable.put(cleanProject);
-        importedProjects += 1;
-      }
-
-      if (Array.isArray(manifest.versions) && manifest.versions.length) {
-        await versionsTable.bulkPut(manifest.versions);
-      }
-      if (Array.isArray(manifest.snapshots) && manifest.snapshots.length) {
-        await snapshotsTable.bulkPut(manifest.snapshots);
-      }
-      if (Array.isArray(manifest.looks) && manifest.looks.length) {
-        await looks.bulkPut(manifest.looks);
-      }
-      if (Array.isArray(manifest.favorites) && manifest.favorites.length) {
-        await stars.bulkPut(manifest.favorites.map((id) => ({ id })));
-      }
-    },
-  );
-
-  if (manifest.brandKit && conflictMode === "replace") {
-    try {
-      saveBrandKit(manifest.brandKit);
-    } catch {
-      // Ignore storage quota if logo is oversized.
+      if (replace) incompatible.clear();
+      await merge(versionsTable, m.versions, details.versions);
+      await merge(snapshotsTable, m.snapshots, details.snapshots);
+      await merge(looks, m.looks, details.looks);
+      await merge(
+        stars,
+        m.favorites.map((id) => ({ id })),
+        details.favorites,
+      );
+      check(o, "Finishing restore", 1, 1);
+    } finally {
+      o.signal?.removeEventListener("abort", abort);
     }
-  }
-  if (manifest.prefs && conflictMode === "replace") {
-    savePrefs(manifest.prefs);
-  }
-
+  });
+  const totals = counts();
+  for (const c of Object.values(details))
+    for (const k of Object.keys(totals) as (keyof Counts)[]) totals[k] += c[k];
   return {
-    importedProjects,
-    skippedProjects,
-    importedFolders: manifest.folders?.length ?? 0,
-    importedLooks: manifest.looks?.length ?? 0,
+    ...totals,
+    details,
+    omitted: m.omitted ?? [],
+    importedProjects: details.projects.imported,
+    skippedProjects: details.projects.preserved,
+    importedFolders: details.folders.imported,
+    importedLooks: details.looks.imported,
   };
 }

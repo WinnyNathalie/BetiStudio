@@ -7,3 +7,5 @@ REV-01 core implemented. The shared versioned codec covers binary backups, typed
 REV-04 implemented. check-tabs.mjs passed in two Chrome pages for metadata, folder removal, soft deletion, restore, permanent deletion and independent draft keys. A conflicted editor can download its unsaved backup. Replacement token tested with the workspace suite later. Unit suite 109/109.
 
 REV-12 implemented the bounded ZIP32 transport with asynchronous slices, staged CRC and cancellation. The CRC regression uses the asynchronous parser and keeps its compressed archive, damaged payload and assertions. Benchmark and hostile archive checks follow.
+
+REV-02 IndexedDB and REV-01 workspace integration implemented. All incoming project, preset, folder, history and favorite relationships are validated before the transaction. Preserve compares parent originals and skips incompatible children. Replace requires confirmation and changes the generation. All baseline check-integrity probes now pass. Portable configuration joins this transaction in REV-11.

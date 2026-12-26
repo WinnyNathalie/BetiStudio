@@ -33,7 +33,11 @@ describe("backup reminder policy (FR-41)", () => {
     const now = 1_700_000_000_000;
     expect(
       shouldShowBackupReminder(
-        { ...defaultPrefs, backupReminderDays: 14, lastBackupGeneratedAt: null },
+        {
+          ...defaultPrefs,
+          backupReminderDays: 14,
+          lastBackupGeneratedAt: null,
+        },
         3,
         now,
         now,
@@ -135,7 +139,7 @@ describe("automatic crash recovery drafts (FR-40)", () => {
 });
 
 describe("workspace archive validation & CRC32 integrity (FR-38)", () => {
-  it("validates a well-formed .betiworkspace archive and detects byte corruption", () => {
+  it("validates a well-formed .betiworkspace archive and detects byte corruption", async () => {
     const imgBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
     const manifest = {
       schemaVersion: 1,
@@ -170,7 +174,9 @@ describe("workspace archive validation & CRC32 integrity (FR-38)", () => {
       "manifest.json": strToU8(JSON.stringify(manifest)),
       "originals/p1.jpg": imgBytes,
     });
-    const parsed = parseWorkspaceArchive(archive);
+    const parsed = await parseWorkspaceArchive(
+      new Blob([new Uint8Array(archive)]),
+    );
     expect(parsed.manifest.projects).toHaveLength(1);
     expect(parsed.manifest.projects[0].name).toBe("Food");
 
@@ -181,6 +187,8 @@ describe("workspace archive validation & CRC32 integrity (FR-38)", () => {
       "manifest.json": strToU8(JSON.stringify(manifest)),
       "originals/p1.jpg": corruptedBytes,
     });
-    expect(() => parseWorkspaceArchive(corruptedArchive)).toThrow(/checksum/i);
+    await expect(
+      parseWorkspaceArchive(new Blob([new Uint8Array(corruptedArchive)])),
+    ).rejects.toThrow(/checksum/i);
   });
 });
