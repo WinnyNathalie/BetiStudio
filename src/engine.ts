@@ -255,7 +255,29 @@ export function validCanvasSize(size: {width: number; height: number} | null) {
     width * height <= 24000000;
 }
 
-export function render(
+export type PixelPlan = Partial<Pick<Edit,"adjustments"|"perspective"|"retouch"|"denoise"|"lut">>;
+
+function pixelPlan(edit: Edit): PixelPlan {
+  const plan: PixelPlan = {};
+  const { perspective, retouch, adjustments, denoise, lut } = edit;
+  if (perspective && (perspective.vertical || perspective.horizontal || perspective.distortion))
+    plan.perspective = perspective;
+  if (retouch?.length) plan.retouch = retouch;
+  if (Object.values(adjustments).some(Boolean)) plan.adjustments = adjustments;
+  if (denoise && (denoise.luminance > 0 || denoise.color > 0)) plan.denoise = denoise;
+  if (lut?.enabled && lut.intensity > 0) plan.lut = lut;
+  return plan;
+}
+
+export function applyPixelPlan(data: Uint8ClampedArray, width: number, plan: PixelPlan) {
+  if (plan.perspective) applyPerspectivePixels(data,width,plan.perspective);
+  if (plan.retouch) applyRetouchSpots(data,width,plan.retouch);
+  if (plan.adjustments) adjustPixels(data,plan.adjustments,width);
+  if (plan.denoise) applyNoiseReduction(data,width,plan.denoise);
+  if (plan.lut) applyCubeLut(data,plan.lut.lut,plan.lut.intensity);
+}
+
+function prepareRender(
   image: ImageBitmap,
   edit: Edit,
   maxSide: number,
@@ -264,7 +286,7 @@ export function render(
   inspect?: (pixels: Uint8ClampedArray) => void,
   preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
   selected = -1,
-): HTMLCanvasElement {
+) {
   const crop = geometry(image, edit);
   const { width, height } = outputSize(crop, maxSide, upscale);
   if (!validCanvasSize({ width, height }))
@@ -285,52 +307,13 @@ export function render(
   const masks = original ? [] : masksOf(edit);
   preview?.(matrix);
   ctx.resetTransform();
-  const adjusted = !original && Object.values(edit.adjustments).some(Boolean);
-  const hasDenoise =
-    !original &&
-    Boolean(edit.denoise && (edit.denoise.luminance > 0 || edit.denoise.color > 0));
-  const hasPerspective =
-    !original &&
-    Boolean(
-      edit.perspective &&
-        (edit.perspective.vertical !== 0 ||
-          edit.perspective.horizontal !== 0 ||
-          edit.perspective.distortion !== 0),
-    );
-  const hasRetouch = !original && Boolean(edit.retouch?.length);
-  const hasLut =
-    !original && Boolean(edit.lut && edit.lut.enabled && edit.lut.intensity > 0);
-  const needsPixels =
-    adjusted ||
-    hasDenoise ||
-    hasPerspective ||
-    hasRetouch ||
-    hasLut ||
-    Boolean(inspect) ||
-    masks.length > 0;
-  if (needsPixels) {
-    const pixels = ctx.getImageData(0, 0, width, height);
-    if (
-      adjusted ||
-      hasDenoise ||
-      hasPerspective ||
-      hasRetouch ||
-      hasLut ||
-      masks.length
-    ) {
-      if (hasPerspective && edit.perspective) {
-        applyPerspectivePixels(pixels.data, width, edit.perspective);
-      }
-      if (hasRetouch && edit.retouch) {
-        applyRetouchSpots(pixels.data, width, edit.retouch);
-      }
-      if (adjusted) adjustPixels(pixels.data, edit.adjustments, width);
-      if (hasDenoise && edit.denoise) {
-        applyNoiseReduction(pixels.data, width, edit.denoise);
-      }
-      if (hasLut && edit.lut) {
-        applyCubeLut(pixels.data, edit.lut.lut, edit.lut.intensity);
-      }
+  const plan = original ? {} : pixelPlan(edit);
+  const process = Object.keys(plan).length > 0;
+  const write = process || masks.length > 0;
+  const read = () => ctx.getImageData(0, 0, width, height);
+  const finish = (pixels?: ImageData) => {
+    if (!pixels) return canvas;
+    if (write) {
       let scratch: HTMLCanvasElement | undefined;
       for (const [index, mask] of masks.entries()) {
         if (
@@ -349,9 +332,49 @@ export function render(
           scratch = undefined;
         } else scratch = layer;
       }
+      if (scratch) scratch.width = 0;
       ctx.putImageData(pixels, 0, 0);
     }
     inspect?.(pixels.data);
+    return canvas;
+  };
+  return { canvas, read, plan, process, finish, needsPixels: write || Boolean(inspect) };
+}
+
+export function render(
+  image: ImageBitmap,
+  edit: Edit,
+  maxSide: number,
+  original = false,
+  upscale = false,
+  inspect?: (pixels: Uint8ClampedArray) => void,
+  preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
+  selected = -1,
+): HTMLCanvasElement {
+  const frame = prepareRender(image,edit,maxSide,original,upscale,inspect,preview,selected);
+  const pixels = frame.needsPixels ? frame.read() : undefined;
+  if (pixels && frame.process) applyPixelPlan(pixels.data,frame.canvas.width,frame.plan);
+  return frame.finish(pixels);
+}
+
+export async function renderPreview(
+  client: ReturnType<typeof import("./renderClient").createRenderClient>,
+  image: ImageBitmap,
+  edit: Edit,
+  maxSide: number,
+  original: boolean,
+  inspect: (pixels: Uint8ClampedArray) => void,
+  preview: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
+  selected: number,
+) {
+  client.cancel();
+  const frame = prepareRender(image,edit,maxSide,original,false,inspect,preview,selected);
+  const pixels = frame.read();
+  if (!frame.process) return frame.finish(pixels);
+  const data = await client.run(pixels.data, pixels.width, frame.plan, () => frame.read().data);
+  if (!data) {
+    frame.canvas.width = 0;
+    return null;
   }
-  return canvas;
+  return frame.finish(new ImageData(data, frame.canvas.width));
 }

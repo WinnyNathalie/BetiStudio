@@ -1,3 +1,4 @@
+import { createRenderClient } from "../renderClient";
 import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
 import { AdvancedToolsDialog } from "./editor/AdvancedToolsDialog";
@@ -68,7 +69,7 @@ import { thumbnail, type Session } from "../projects";
 import { useViewport } from "./useViewport";
 import { Histogram } from "./Histogram";
 import { histogram } from "../histogram";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brush,
   ChevronDown,
@@ -90,6 +91,7 @@ import {
   type Frame,
   initialEdit,
   render,
+  renderPreview,
   type Adjustments,
 } from "../engine";
 
@@ -303,7 +305,9 @@ export function Editor({
     tool === "Brush" && panel && brush.show && !showingOriginal && !splitOpen;
   const selected = showMask ? brush.index : -1;
   const matrix = brush.matrix;
-  const clean = useRef<HTMLCanvasElement | null>(null);
+  const [renderer] = useState(createRenderClient);
+  useLayoutEffect(() => () => renderer.dispose(), [renderer]);
+  const clean = useRef<Promise<HTMLCanvasElement | null> | null>(null);
   useEffect(() => {
     let alive = true;
     let loaded: ImageBitmap | null = null;
@@ -340,26 +344,31 @@ export function Editor({
     [edit, disabledGroups],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bitmap || !canvas.current) return;
+    let alive = true;
     const previewMaxSide = interacting ? 720 : pixelZoom ? Infinity : 1200;
-    const id = requestAnimationFrame(() => {
+    const id = requestAnimationFrame(async () => {
       try {
         let overlay: HTMLCanvasElement | undefined;
-        const out = render(
+        let nextMatrix: DOMMatrix | undefined;
+        const pending = renderPreview(
+          renderer,
           bitmap,
           effectiveEdit,
           previewMaxSide,
           showingOriginal,
-          false,
-          (pixels) => setTones(histogram(pixels)),
+          (pixels) => { if (alive) setTones(histogram(pixels)); },
           (transform, layer) => {
-            matrix.current = transform;
+            nextMatrix = transform;
             overlay = layer;
           },
           selected,
         );
-        clean.current = out;
+        if (!showingOriginal) clean.current = pending;
+        const out = await pending;
+        if (!alive || !out) return;
+        if (nextMatrix) matrix.current = nextMatrix;
         const target = canvas.current;
         if (!target) return;
         target.width = out.width;
@@ -376,6 +385,7 @@ export function Editor({
           ctx.rect(0, 0, splitX, out.height);
           ctx.clip();
           ctx.drawImage(orig, 0, 0, out.width, out.height);
+          orig.width = 0;
           ctx.restore();
         }
         if (clipping && !showingOriginal) {
@@ -404,14 +414,21 @@ export function Editor({
         if (showMask && overlay) {
           ctx.globalAlpha = 0.5;
           ctx.drawImage(overlay, 0, 0);
+          overlay.width = 0;
           ctx.globalAlpha = 1;
         }
       } catch {
-        setError("Could not render the photo. Try a smaller image.");
+        if (alive) setError("Could not render the photo. Try a smaller image.");
       }
     });
-    return () => cancelAnimationFrame(id);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(id);
+      renderer.cancel();
+      clean.current = null;
+    };
   }, [
+    renderer,
     bitmap,
     effectiveEdit,
     interacting,
@@ -625,12 +642,15 @@ export function Editor({
 
   useEffect(() => {
     if (!bitmap || showingOriginal || edit === session.project.edit) return;
-    const timer = setTimeout(() => {
-      if (clean.current && current.current === edit)
-        autosave.change({ thumbnail: thumbnail(clean.current) });
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const pending = clean.current;
+      const out = await pending?.catch(() => null);
+      if (alive && out && pending === clean.current && current.current === edit)
+        autosave.change({ thumbnail: thumbnail(out) });
     }, 450);
-    return () => clearTimeout(timer);
-  }, [edit, bitmap, showingOriginal, session]);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [edit, bitmap, showingOriginal, session, interacting]);
   const [longEdge, setLongEdge] = useState(1350);
   const uncropped = bitmap
     ? geometry(bitmap, {
