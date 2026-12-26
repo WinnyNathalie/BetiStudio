@@ -381,7 +381,7 @@ export function Looks({
                 ))}
               </select>
               {recentLooks.length > 0 && (
-                <div className="org-toolbar" aria-label="Recent presets">
+                <div className="org-toolbar" role="group" aria-label="Recent presets">
                   <span style={{ fontSize: 11, fontWeight: 700, color: "#4f5f73" }}>
                     Recent:
                   </span>
@@ -418,7 +418,7 @@ export function Looks({
                   </button>
                 </div>
               )}
-              <div className="look-options">
+              <div className="look-options" role="group" aria-label="Preset list">
                 {visible.map((item) => (
                   <button
                     key={item.id}

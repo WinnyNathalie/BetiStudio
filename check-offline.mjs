@@ -30,6 +30,15 @@ try {
   });
   try {
     const url = server.resolvedUrls.local[0];
+    const unexpected = [];
+    context.on("request", (request) => {
+      const target = new URL(request.url());
+      if (
+        /^https?:$/.test(target.protocol) &&
+        (target.origin !== new URL(url).origin || request.method() !== "GET")
+      )
+        unexpected.push([request.method(), target.origin]);
+    });
     const first = await context.newPage();
     await first.goto(url);
     await expect(first.getByText("Ready offline")).toBeVisible({
@@ -123,15 +132,67 @@ try {
     await page.getByRole("button", { name: "Batch edit", exact: true }).click();
     await expect(page.locator("dialog.batch")).toBeVisible();
     await page.getByLabel("Close batch").click();
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await click("Brand Kit");
+    await page.getByLabel("Signature or studio text").fill("Offline studio");
+    await click("Save Brand Kit");
+    await click("Close Brand Kit");
     await page.goto(saved);
     await page.reload();
+    const advanced = () =>
+      page.getByRole("button", { name: /Denoise \/ LUT/ }).click();
+    const more = () =>
+      page.getByText("More studio tools", { exact: true }).click();
+    await more();
+    await advanced();
+    const denoise = page.getByLabel(/Luminance smoothing/);
+    await denoise.press("ArrowRight");
+    const noiseValue = await denoise.inputValue();
+    expect(Number(noiseValue)).toBeGreaterThan(0);
+    await click("Close advanced tools");
+    await click("Product Studio");
+    await expect
+      .poll(() =>
+        page.getByLabel("Product template preview").evaluate((c) => c.width),
+      )
+      .toBe(520);
+    await click("Close Product Template Studio");
+    const slider = page.locator(".inspector input[type=range]").first();
+    const box = await slider.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, {
+      steps: 15,
+    });
+    await page.mouse.up();
     await page.getByLabel("Exposure value").fill("0.5");
     await page.getByLabel("Exposure value").blur();
     await expect
       .poll(() => page.evaluate(() => window.replies))
       .toBeGreaterThan(0);
+    await expect(page.locator(".editor-name span")).toHaveText("Saved locally");
+    await click("Export photo");
+    const image = page.waitForEvent("download");
+    await click("Download");
+    const bytes = await readFile(await (await image).path());
+    expect(bytes.subarray(0, 2).toString("hex")).toBe("ffd8");
+    await click("Export photo");
+    await page.getByText("Project backup", { exact: true }).click();
+    const backup = page.waitForEvent("download");
+    await click("Download backup");
+    const archive = await readFile(await (await backup).path());
+    expect(archive.subarray(0, 8).toString()).toBe("BETI0001");
+    expect(
+      JSON.parse(archive.subarray(12, 12 + archive.readUInt32BE(8)).toString())
+        .edit.adjustments.exposure,
+    ).toBe(0.5);
     await page.reload();
     await expect(page.getByLabel("Exposure value")).toHaveValue("0.5");
+    await more();
+    await advanced();
+    await expect(denoise).toHaveValue(noiseValue);
+    await click("Close advanced tools");
     await page.getByRole("button", { name: "Back to Home" }).click();
     await page
       .locator("input[accept^=image]")
@@ -154,6 +215,13 @@ try {
     expect((await stat(await (await download).path())).size).toBeGreaterThan(
       1000,
     );
+    await click("Back to Home");
+    await click("Brand Kit");
+    await expect(page.getByLabel("Signature or studio text")).toHaveValue(
+      "Offline studio",
+    );
+    expect(unexpected).toEqual([]);
+    console.log("Offline JPEG / backup bytes", bytes.length, archive.length);
     console.log(
       "Chrome installability and offline launch, edit, autosave, reload and export passed",
     );
