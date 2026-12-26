@@ -63,3 +63,7 @@ Single and batch already used composeExportCanvas. The batch thumbnail computed 
 At Jakarta 2026-12-26 00:05 the previous UTC stamp returned 2026-12-25. Watermarks and filename date tokens now use the local calendar. A missing decoded logo previously produced an unchanged bitmap with no error. Single, share, product, batch and ZIP outputs now await the configured local image, reject invalid resources and avoid using an HTML image from a previous URL.
 
 check-brand.mjs verifies 48 position/aspect cases (30×20, portrait, square and high resolution, wide and tall logos at six anchors), a transparent PNG at 60% opacity (alpha 153 and 0), invalid logo feedback and local date. All nine styles gave byte-identical single and batch JPEGs for the same input and settings. Quarter-scale preview dimensions, source center, matte and border thickness are checked. Tiny captions can have limited legibility. Web font metrics and browser codecs can vary.
+
+## Verification checkpoint
+
+The extended rendering script also matched decoded PNGs with a red 2×2×2 LUT enabled, then disabled, with simultaneous Light, Color and Effects bypass, and verified a split comparison's original-side pixel was absent from export. The raw adjustment values remain in the editor state. No worker integration or changes to project storage. See [handoff](../PHASE_09B_HANDOFF.md) for the reproducible commands and open limitations.

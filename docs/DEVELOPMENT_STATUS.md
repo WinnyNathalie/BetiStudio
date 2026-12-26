@@ -21,8 +21,9 @@ Last updated: 2026-12-26
 | Phase 06 Product & Branding | `feature/phase-06-product-branding` | `eb4dbfc` | Complete | Product template studio, text overlays, multiple Brand Kits with legacy migration, threshold background cleanup, alignment guides, brand color palette |
 | Phase 07 Advanced Editing | `feature/phase-07-advanced-editing` | `3b7cd2c` | Complete | Edge-aware noise reduction, heal/clone retouch engine, perspective/distortion, color/luma range masks, RGB histogram UI, color inspector, `.cube` 3D LUT, monotone custom curve |
 | Phase 08 Local AI & Handoff | `feature/phase-08-local-ai` | 0966cd5 | Complete | Local AI technical feasibility review (`docs/architecture/LOCAL_AI_FEASIBILITY.md`), zero-weight capability detector, synchronized architecture docs & `docs/FINAL_REVIEW_HANDOFF.md` |
-| Phase 09A Data Integrity | `fix/phase-09a-data-integrity` | `6fae330` (implementation) | Ready for independent review | REV-01, REV-02, REV-03, REV-04, REV-11, REV-12 implemented and locally verified. See [handoff](PHASE_09A_HANDOFF.md). |
+| Phase 09A Data Integrity | `fix/phase-09a-data-integrity` | `fb0132c` (09A.1) | Approved by independent review per owner | REV-01, REV-02, REV-03, REV-04, REV-11, REV-12 implemented and locally verified. See [handoff](PHASE_09A_HANDOFF.md). |
+| Phase 09B Rendering and Export | `fix/phase-09b-rendering-export` | `9fa1208` (implementation) | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | REV-05, REV-06, REV-07, REV-09, REV-13. [Handoff](PHASE_09B_HANDOFF.md) |
 
 ## Review boundary
 
-Integration remains at 0966cd5. The next step is independent review of Phase 09A. Phase 09B, merge and deployment are outside this checkpoint.
+Phase 09B is stacked on PR #3 at fb0132c. Independent review is pending. 09A-R03 and REV-08 remain deferred. No merge, deployment or Phase 09C work.
