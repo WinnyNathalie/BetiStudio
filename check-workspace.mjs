@@ -303,6 +303,59 @@ try {
       const timestamp = () =>
         JSON.parse(localStorage.getItem("beti:prefs")).lastBackupGeneratedAt;
       const before = timestamp();
+      const original = await p.originalsTable.get(id);
+      await p.originalsTable.put({
+        id,
+        source: await (await fetch("/sample/landscape.jpg")).blob(),
+      });
+      await p.snapshotsTable.delete(snapshot);
+      const incompatible = await w.restoreWorkspaceArchive(blob);
+      check(
+        incompatible.details.snapshots.skipped === 1 &&
+          !(await p.snapshotsTable.get(snapshot)),
+        "History moved to a different original",
+      );
+      await reject(() => w.restoreWorkspaceArchive(blob, options));
+      await p.originalsTable.put(original);
+      const restoredChild = await w.restoreWorkspaceArchive(blob);
+      check(
+        restoredChild.details.snapshots.imported === 1,
+        "Missing child not restored",
+      );
+      const other = (await p.listDeletedProjects())[0].id;
+      await p.snapshotsTable.update(snapshot, { projectId: other });
+      await reject(() => w.restoreWorkspaceArchive(blob, options));
+      check(
+        (await p.snapshotsTable.get(snapshot)).projectId === other,
+        "Conflicting parent overwritten",
+      );
+      await p.snapshotsTable.update(snapshot, { projectId: id });
+      const { assemble, readZip, checksum } =
+        await import("/src/workspaceZip.ts");
+      const files = await readZip(blob, {});
+      const entry = files.get("manifest.json");
+      const manifest = JSON.parse(await entry.blob.text());
+      manifest.versions[0].projectId = "missing";
+      entry.blob = new Blob([JSON.stringify(manifest)]);
+      entry.crc = await checksum(entry.blob, {}, "manifest");
+      await reject(() =>
+        w.restoreWorkspaceArchive(assemble([...files.values()]), options),
+      );
+      check(
+        (await p.versionsTable.get(version)).projectId === id,
+        "Orphan version imported",
+      );
+      const current = await p.reopen(id);
+      await p.removeProject(id);
+      await w.restoreWorkspaceArchive(blob);
+      const reused = await p.reopen(id);
+      await reject(() =>
+        p.save(current, {
+          ...current.project,
+          revision: reused.project.revision,
+        }),
+      );
+
       for (const source of [
         new Blob([], { type: "image/png" }),
         new Blob(["bad"], { type: "image/png" }),

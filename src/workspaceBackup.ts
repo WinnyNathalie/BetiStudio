@@ -1,3 +1,4 @@
+import Dexie, { type Table } from "dexie";
 import {
   db,
   decodePhoto,
@@ -248,17 +249,40 @@ export async function buildWorkspaceArchive(
   ] = await db.transaction("r", tables, async () => {
     for (const t of tables)
       valid(
-        (await t.count()) <= (t === projectsTable ? maxProjects : 10000),
+        (await t.count()) <=
+          (t === projectsTable || t === originalsTable ? maxProjects : 10000),
         "Too many workspace records.",
       );
+    // Stop oversized histories before materializing every LUT in the workspace.
+    let metadataBytes = 0;
+    async function collect<T>(table: Table<T, string>) {
+      const rows: T[] = [];
+      await table.each((row) => {
+        check(o);
+        const text = JSON.stringify(row, (_, value) => {
+          if (value instanceof Float32Array) {
+            metadataBytes += (value.byteLength * 4) / 3;
+            return "";
+          }
+          return value;
+        });
+        metadataBytes += new TextEncoder().encode(text).length;
+        valid(
+          metadataBytes <= maxManifest,
+          "Workspace metadata exceeds 32 MiB.",
+        );
+        rows.push(row);
+      });
+      return rows;
+    }
     return Promise.all([
-      projectsTable.toArray(),
+      collect(projectsTable),
       originalsTable.toArray(),
-      foldersTable.toArray(),
-      versionsTable.toArray(),
-      snapshotsTable.toArray(),
-      looks.toArray(),
-      stars.toArray(),
+      collect(foldersTable),
+      collect(versionsTable),
+      collect(snapshotsTable),
+      collect(looks),
+      collect(stars),
     ]);
   });
   const sources = new Map(originals.map((r) => [r.id, r.source]));
@@ -324,7 +348,8 @@ export async function buildWorkspaceArchive(
   check(o, "Writing manifest");
   let used = 0;
   function encode(row: Project | ProjectSnapshot | ProjectVersion) {
-    const record = { ...row, edit: encodeEdit(decodeEdit(row.edit)) };
+    check(o);
+    const record = { ...row, edit: encodeEdit(row.edit) };
     used += JSON.stringify(record).length;
     valid(used <= maxManifest, "Workspace manifest exceeds 32 MiB.");
     return record;
@@ -358,19 +383,40 @@ export async function buildWorkspaceArchive(
       ".betiworkspace",
   };
 }
-import Dexie, { type Table } from "dexie";
 export function counts() {
   return { imported: 0, preserved: 0, replaced: 0, skipped: 0, failed: 0 };
 }
 export type Counts = ReturnType<typeof counts>;
+type RestoreOptions = Progress & {
+  conflictMode?: WorkspaceConflictMode;
+  confirmedReplace?: boolean;
+};
 export async function restoreWorkspaceArchive(
   file: Blob,
-  o: Progress & {
-    conflictMode?: WorkspaceConflictMode;
-    confirmedReplace?: boolean;
-  } = {},
+  o: RestoreOptions = {},
 ) {
+  try {
+    return await restore(file, o);
+  } catch (error) {
+    const cancelled =
+      o.signal?.aborted ||
+      (error instanceof DOMException && error.name === "AbortError");
+    const cause = cancelled
+      ? new DOMException("Workspace restore cancelled.", "AbortError")
+      : error instanceof Error
+        ? error
+        : Error("Workspace restore failed.");
+    throw Object.assign(cause, {
+      counts: { ...counts(), failed: cancelled ? 0 : 1 },
+    });
+  }
+}
+async function restore(file: Blob, o: RestoreOptions) {
   const replace = o.conflictMode === "replace";
+  valid(
+    o.conflictMode === undefined || o.conflictMode === "preserve" || replace,
+    "Unknown conflict policy.",
+  );
   valid(
     !replace || o.confirmedReplace === true,
     "Confirm replacement before restoring.",

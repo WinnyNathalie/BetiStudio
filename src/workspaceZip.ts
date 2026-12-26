@@ -21,7 +21,8 @@ const table = Uint32Array.from({ length: 256 }, (_, n) => {
 });
 export function crc32Bytes(bytes: Uint8Array, previous = 0) {
   let crc = ~previous;
-  for (const b of bytes) crc = table[(crc ^ b) & 255] ^ (crc >>> 8);
+  for (let i = 0; i < bytes.length; i++)
+    crc = table[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
   return ~crc >>> 0;
 }
 export async function checksum(blob: Blob, o: Progress, label: string) {
