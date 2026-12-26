@@ -14,7 +14,7 @@ import {
   defaultBackgroundCleanup,
   type BackgroundCleanupConfig,
 } from "../backgroundCleanup";
-import { loadBrandKit } from "../brand";
+import { loadBrandKit, exportLogo } from "../brand";
 import { loadBrandKits } from "../brandKits";
 import { render, type Edit } from "../engine";
 import {
@@ -145,12 +145,13 @@ export function ProductStudioDialog({
 
   async function exportTemplateImage() {
     if (!active) return;
+    const logo = await exportLogo(active.includeBrandWatermark ? brandKit : null, logoImage);
     const photo = buildCleanedPhoto(Math.max(active.width, active.height));
     const composed = renderProductTemplate(photo, active, {
       scale: 1,
       showGuides: false,
       brand: brandKit,
-      logoImage,
+      logoImage: logo,
     });
     const blob = await new Promise<Blob | null>((r) =>
       composed.toBlob(r, "image/jpeg", 0.94),
@@ -450,7 +451,7 @@ export function ProductStudioDialog({
             <button
               type="button"
               className="button primary"
-              onClick={() => void exportTemplateImage()}
+              onClick={() => void exportTemplateImage().catch(e => setNotice(e instanceof Error ? e.message : "Product export failed."))}
             >
               <Download size={15} aria-hidden="true" /> Export template JPG
             </button>

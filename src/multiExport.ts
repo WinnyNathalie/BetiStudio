@@ -1,6 +1,7 @@
 import { Zip, ZipPassThrough } from "fflate";
 import {
   drawBrandWatermark,
+  exportLogo,
   hasBrandContent,
   matteColors,
   type BrandKitConfig,
@@ -155,6 +156,7 @@ export async function exportMultiSizeZip({
   const usedNames = new Set<string>();
   const results: ProfileResult[] = [];
   const check = () => signal?.throwIfAborted();
+  let pendingLogo: ReturnType<typeof exportLogo> | undefined;
   let shared: HTMLCanvasElement | undefined;
   const maxNeeded = Math.max(
     1200,
@@ -179,6 +181,9 @@ export async function exportMultiSizeZip({
         check();
         if (!validCanvasSize(profile))
           throw Error("Invalid dimensions. Use 1–10,000 px and up to 24 MP.");
+        pendingLogo ??= exportLogo(brand, logoImage);
+        const logo = await pendingLogo;
+        check();
         if (profile.fit === "source") {
           const limit =
             profile.id === "original" ? Infinity : Math.max(width, height);
@@ -196,13 +201,13 @@ export async function exportMultiSizeZip({
               composed.getContext("2d")!,
               { x: 0, y: 0, width, height },
               brand,
-              logoImage,
+              logo,
               { width, height },
               profile.matte,
             );
         } else {
           shared ??= render(bitmap, edit, maxNeeded);
-          composed = composeProfileCanvas(shared, profile, brand, logoImage);
+          composed = composeProfileCanvas(shared, profile, brand, logo);
         }
         check();
         const res = await encodeToTargetSize(

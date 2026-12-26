@@ -67,7 +67,7 @@ export function useLogoImage(dataUrl: string) {
       alive = false;
     };
   }, [dataUrl]);
-  return img;
+  return img?.src === dataUrl ? img : null;
 }
 
 export function BrandKitDialog({

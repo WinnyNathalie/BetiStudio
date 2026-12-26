@@ -1,6 +1,7 @@
 import { Zip, ZipPassThrough } from "fflate";
 import {
   composeExportCanvas,
+  exportLogo,
   hasBrandContent,
   type BrandKitConfig,
   type FrameStyle,
@@ -65,6 +66,7 @@ async function encode(
 ) {
   const bitmap = await decodePhoto(source);
   try {
+    const logoImage = await exportLogo(options?.brand, options?.logoImage);
     const rendered = render(bitmap, edit, size);
     const composed =
       options &&
@@ -74,7 +76,7 @@ async function encode(
             frameStyle: options.frameStyle ?? "none",
             matteColor: options.matteColor ?? "linen",
             brand: options.brand ?? null,
-            logoImage: options.logoImage ?? null,
+            logoImage,
           })
         : rendered;
     const res = await encodeToTargetSize(

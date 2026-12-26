@@ -42,6 +42,7 @@ import { analyzeBitmapAutoTone } from "../autotone";
 import { sampleBitmapNeutral } from "../whitebalance";
 import {
   composeExportCanvas,
+  exportLogo,
   hasBrandContent,
   loadBrandKit,
   type FrameStyle,
@@ -785,14 +786,17 @@ export function Editor({
     setExportProgress("Rendering photo…");
     await new Promise((r) => setTimeout(r, 16));
     if (exportToken.current !== token) return null;
+    const brand = applyBrand && hasBrandContent(brandKit) ? brandKit : null;
+    const logo = await exportLogo(brand, logoImage);
+    if (exportToken.current !== token) return null;
     const rendered = render(bitmap, effectiveEdit, limit, false, size === "custom");
     if (exportToken.current !== token) return null;
     setExportProgress("Composing frame & watermark…");
     const out = composeExportCanvas(rendered, {
       frameStyle,
       matteColor,
-      brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-      logoImage,
+      brand,
+      logoImage: logo,
     });
     if (exportToken.current !== token) return null;
     setExportProgress("Encoding file…");
@@ -1157,6 +1161,7 @@ export function Editor({
         onImport={() => void autosave.leave(onImport)}
         onOpenExport={() => {
           setExportProgress("");
+          setError("");
           if (!customFilename)
             setFilename((name.trim() || "betistudio") + "-edited");
           setExportOpen(true);
@@ -2037,7 +2042,7 @@ export function Editor({
               longEdge > Math.max(crop.width, crop.height),
           )}
           busy={busy}
-          progressLabel={exportProgress}
+          progressLabel={exportProgress || error}
           canShareFiles={canShareFiles}
           targetSizeKB={targetSizeKB}
           onTargetSizeKBChange={setTargetSizeKB}

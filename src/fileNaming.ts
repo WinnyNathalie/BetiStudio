@@ -1,3 +1,5 @@
+import { localDate } from "./brand";
+
 export type NameTokens = {
   original: string;
   project: string;
@@ -47,7 +49,7 @@ export function formatFilename(
   usedNames?: Set<string>,
 ): string {
   const now = new Date();
-  const dateStr = tokens.date ?? now.toISOString().slice(0, 10);
+  const dateStr = tokens.date ?? localDate(now);
   const timeStr =
     tokens.time ??
     `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;

@@ -19,12 +19,13 @@ import {
 import { useLogoImage } from "./BrandKitDialog";
 import { formatFilename } from "../fileNaming";
 import { decodePhoto, type Project } from "../projects";
-import { render, type Edit } from "../engine";
+import { geometry, outputSize, render, type Edit } from "../engine";
 import { parseRecipe } from "../recipes";
 import { useLooks, AI_RECIPE_PROMPT } from "./Looks";
 import "./batch.css";
 
 function BatchPreview({
+  longEdge,
   photo,
   settings,
   frameStyle,
@@ -32,6 +33,7 @@ function BatchPreview({
   brand,
   logoImage,
 }: {
+  longEdge: number;
   photo: Photo;
   settings?: Settings;
   frameStyle?: FrameStyle;
@@ -74,6 +76,7 @@ function BatchPreview({
           ((frameStyle && frameStyle !== "none") ||
             (brand && hasBrandContent(brand)))
             ? composeExportCanvas(rendered, {
+                targetSize: outputSize(geometry(data.bitmap, edit), longEdge),
                 frameStyle: frameStyle ?? "none",
                 matteColor: matteColor ?? "linen",
                 brand: brand ?? null,
@@ -88,7 +91,7 @@ function BatchPreview({
       }
     }, 70);
     return () => clearTimeout(timer);
-  }, [data, settings, before, frameStyle, matteColor, brand, logoImage]);
+  }, [data, settings, before, longEdge, frameStyle, matteColor, brand, logoImage]);
   if (error) return <p role="alert">{error}</p>;
   return (
     <div className="batch-preview">
@@ -407,6 +410,7 @@ export function Batch({
                 <>
                   <BatchPreview
                     key={focus.key}
+                    longEdge={Number(size)}
                     photo={focus}
                     settings={settings}
                     frameStyle={output === "zip" ? frameStyle : "none"}
