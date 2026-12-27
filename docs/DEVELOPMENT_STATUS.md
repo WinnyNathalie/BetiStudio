@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-27
 
+## Phase 10B-10G review
+
+[Draft PR #11](https://github.com/WinnyNathalie/BetiStudio/pull/11) on the Phase 10A design branch. [Handoff, checkpoints and owner UAT](design/phase-10-implementation/FINAL_HANDOFF.md). Independent review pending. No merge or deployment.
+
 ## Branch Topology
 
 - `origin/main` (`241f680`): untouched production baseline (no direct commits, no merges, no production deploy).
@@ -26,8 +30,10 @@ Last updated: 2026-12-27
 | Phase 09C Worker Performance | `perf/phase-09c-worker-optimization` | f940080 | Owner reported approval with minor observations | [Handoff](PHASE_09C_HANDOFF.md) |
 | Phase 09D Editing | `fix/phase-09d-editing-completion` | 0033714 | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft #6](https://github.com/WinnyNathalie/BetiStudio/pull/6) on #5. [Handoff](PHASE_09D_HANDOFF.md) |
 | Phase 09E Product | `fix/phase-09e-product-branding` | bb5963a | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft #7](https://github.com/WinnyNathalie/BetiStudio/pull/7) on #6. [Handoff](PHASE_09E_HANDOFF.md) |
-| Phase 09F Regression QA | `test/phase-09f-regression-qa` | 02263e4 plus documentation checkpoint | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft on #7](https://github.com/WinnyNathalie/BetiStudio/pulls?q=is%3Apr+head%3Atest%2Fphase-09f-regression-qa) and [handoff](PHASE_09F_HANDOFF.md) |
+| Phase 09F Regression QA | `test/phase-09f-regression-qa` | de990d0 | CONDITIONAL PASS reported by owner | [Draft #8](https://github.com/WinnyNathalie/BetiStudio/pull/8) on #7 and [handoff](PHASE_09F_HANDOFF.md) |
+| Phase 09F.1 Final remediation | `fix/phase-09f-1-final-remediation` | See [handoff](PHASE_09F_1_HANDOFF.md) for HEAD | Independent review cleared entry to UAT per owner | Based directly on #8. [Remediation evidence](reviews/PHASE_09F_1_FINAL_REMEDIATION.md) and [owner UAT](UAT_CHECKLIST.md) |
+| Phase 10A | `design/phase-10a-uiux-foundation` | Base 8891a18 | PHASE 10A — DESIGN PROPOSAL COMPLETE, AWAITING OWNER REVIEW | [Design handoff](design/phase-10a/12_PHASE_10A_HANDOFF.md) |
 
 ## Review boundary
 
-[Integrated results](PHASE_09F_REGRESSION_QA.md) cover workflows A through G, including follow-up on 09E-R01 through R05. Owner review and external review are next. No merge, deployment, release or Phase 10.
+[Integrated results](PHASE_09F_REGRESSION_QA.md) preserve the earlier evidence. The 09F.1 follow-up covers recovery after metadata writes, per-photo batch fields and decoded JPEG assignments. The owner reports that independent review approved entering UAT. Functional acceptance remains pending. Phase 10A is design only. No Phase 10B implementation, merge, deployment or release.

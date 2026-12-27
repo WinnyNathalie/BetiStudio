@@ -46,7 +46,6 @@ try {
     buffer: bytes,
   });
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
-  await p.getByText("More studio tools", { exact: true }).click();
   await click("Product Studio");
   await click("New template");
   await p.getByText("Product fields", { exact: true }).click();
@@ -66,13 +65,41 @@ try {
     await click("Export template JPG");
     return readFile(await (await d).path());
   };
+  await expect(
+    p.getByText(/Check metallic reflections, edges and shadows/),
+  ).toBeVisible();
+  const select = p.getByLabel("Product template", { exact: true });
+  const template = await select.inputValue();
+  const preview = p.getByLabel("Product template preview");
+  const pixels = () => preview.evaluate((c) => c.toDataURL());
   const baseline = await jpg();
+  await expect.poll(() => preview.evaluate((c) => c.width)).toBe(520);
+  const originalPreview = await pixels();
   await toggle.check();
   const after = await jpg();
   expect(baseline.equals(after)).toBe(false);
+  await expect
+    .poll(async () => (await pixels()) !== originalPreview)
+    .toBe(true);
+  await click("Show before cleanup");
+  await expect
+    .poll(async () => (await pixels()) === originalPreview)
+    .toBe(true);
+  await click("Show after cleanup");
+  await expect
+    .poll(async () => (await pixels()) !== originalPreview)
+    .toBe(true);
+  await select.selectOption("tpl-product-detail");
+  await expect(toggle).not.toBeChecked();
+  await select.selectOption(template);
+  await expect(toggle).toBeChecked();
+  expect((await jpg()).equals(after)).toBe(true);
   await click("Reset cleanup");
   await expect(toggle).not.toBeChecked();
   expect((await jpg()).equals(baseline)).toBe(true);
+  await expect
+    .poll(async () => (await pixels()) === originalPreview)
+    .toBe(true);
   const counts = await p.evaluate(async (data) => {
     const { defaultBackgroundCleanup, applyBackgroundCleanup } =
       await import("/src/backgroundCleanup.ts");
@@ -125,6 +152,8 @@ try {
   const warning = p
     .getByRole("alert")
     .filter({ hasText: /Text layers|Text may/ });
+  if (!(await title.isVisible()))
+    await p.getByText("Product fields", { exact: true }).click();
   await title.fill("Kaleng Champagne ".repeat(14));
   await expect(warning).toContainText("Text may");
   const small = await jpg();
@@ -142,9 +171,31 @@ try {
   await place("93");
   await expect(warning).toContainText("Text layers");
   const clash = await jpg();
+  const changeTypography = async (key, value) => {
+    const input = layer.getByLabel(key, { exact: true });
+    await input.fill(value);
+    await input.blur();
+  };
+  await changeTypography("Opacity", "0");
+  await expect(warning).toHaveCount(0);
+  await changeTypography("Rotation", "12");
+  await changeTypography("Opacity", "100");
+  await expect(warning).toContainText("Text layers");
+  await changeTypography("Rotation", "0");
   await place("88");
   await expect(warning).toHaveCount(0);
   expect((await jpg()).equals(baseline)).toBe(true);
+  const dimensions = p.getByLabel("Dimensions", { exact: true });
+  await dimensions.fill("Diameter 15 cm | Tinggi 5 cm ".repeat(8));
+  await expect(warning).toContainText("Text may");
+  await select.selectOption("tpl-product-detail");
+  await expect(warning).toHaveCount(0);
+  await select.selectOption(template);
+  await expect(warning).toContainText("Text may");
+  if (!(await title.isVisible()))
+    await p.getByText("Product fields", { exact: true }).click();
+  await dimensions.fill("Diameter 15 cm | Tinggi 5 cm");
+  await expect(warning).toHaveCount(0);
   if (env.BETI_QA_PREVIEWS === "1") {
     const dir = await mkdtemp(join(tmpdir(), "beti-qa-"));
     for (const [k, bytes] of Object.entries({ baseline, after, small, clash }))

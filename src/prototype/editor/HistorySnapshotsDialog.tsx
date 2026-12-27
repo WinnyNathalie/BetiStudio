@@ -1,3 +1,4 @@
+import { useStudioDialog } from "../useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import { BookmarkPlus, Columns2, Copy, History, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { Edit } from "../../engine";
@@ -45,13 +46,7 @@ export function HistorySnapshotsDialog({
   const [snapName, setSnapName] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   useEffect(() => {
     let alive = true;

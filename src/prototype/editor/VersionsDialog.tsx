@@ -1,3 +1,4 @@
+import { useStudioDialog } from "../useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import { History, RotateCcw, Save, Trash2, X } from "lucide-react";
 import type { Edit } from "../../engine";
@@ -28,13 +29,7 @@ export function VersionsDialog({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   useEffect(() => {
     let alive = true;

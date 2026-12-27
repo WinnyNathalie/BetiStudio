@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { liveQuery } from "dexie";
 import { X, Star } from "lucide-react";
@@ -105,6 +106,7 @@ function download(name: string, values: Partial<Adjustments>) {
 type Props = {
   image?: ImageBitmap;
   edit?: Edit;
+  onPreview?: (values?: Adjustments) => void;
   onApply?: (values: Adjustments) => void;
   onImport?: (values: Adjustments) => void;
   close: () => void;
@@ -113,6 +115,7 @@ type Props = {
 export function Looks({
   image,
   edit = sampleEdit,
+  onPreview,
   onApply,
   onImport,
   close,
@@ -137,11 +140,7 @@ export function Looks({
   const recentLooks = recentIds
     .map((rid) => list.find((item) => item.id === rid))
     .filter((item): item is Look => Boolean(item));
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
+  useStudioDialog(dialog);
   const selected = list.find((item) => item.id === id);
   const parsed = useMemo(() => {
     if (!raw.trim()) return null;
@@ -168,12 +167,21 @@ export function Looks({
         : edit.adjustments,
     [source, edit, recipe, merge, intensity],
   );
+  const importRequest = useRef(0);
+  const [paused, setPaused] = useState(false);
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    onPreview?.(source && !paused ? values : undefined);
+  }, [onPreview, source, values, paused]);
   const visible = list.filter(
     (item) =>
-      filter === "All" ||
-      (filter === "Favorites" ? item.favorite : item.category === filter),
+      item.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+      (filter === "All" ||
+        (filter === "Favorites" ? item.favorite : item.category === filter)),
   );
   function choose(item: Look) {
+    importRequest.current++;
+    setPaused(false);
     setId(item.id);
     setIntensity(100);
     setMessage("");
@@ -181,6 +189,8 @@ export function Looks({
     setRenaming(false);
   }
   function load(text: string) {
+    importRequest.current++;
+    setPaused(false);
     setRaw(text);
     setRecipe(true);
     setDraft("");
@@ -216,14 +226,17 @@ export function Looks({
   }
   async function read(f?: File) {
     if (!f) return;
+    const request = ++importRequest.current;
     if (f.size > 32768) {
       load("");
       setMessage("File exceeds 32 KB.");
       return;
     }
     try {
-      load(await f.text());
+      const text = await f.text();
+      if (request === importRequest.current) load(text);
     } catch {
+      if (request !== importRequest.current) return;
       load("");
       setMessage("Cannot read this file.");
     }
@@ -232,7 +245,9 @@ export function Looks({
   return (
     <dialog
       ref={dialog}
-      className="looks-dialog"
+      className={
+        onApply ? "looks-dialog preset-drawer" : "looks-dialog preset-library"
+      }
       aria-label="Presets and Edit Recipe"
       onCancel={close}
     >
@@ -240,6 +255,8 @@ export function Looks({
         <button
           aria-pressed={!recipe}
           onClick={() => {
+            importRequest.current++;
+            setPaused(false);
             setRecipe(false);
             setDraft("");
             setMessage("");
@@ -250,6 +267,8 @@ export function Looks({
         <button
           aria-pressed={recipe}
           onClick={() => {
+            importRequest.current++;
+            setPaused(false);
             setRecipe(true);
             setDraft("");
             setMessage("");
@@ -261,6 +280,31 @@ export function Looks({
           <X size={19} />
         </button>
       </header>
+      {!onApply && <h2>Presets Library</h2>}
+      {onApply && source && (
+        <div className="pending-look">
+          <span role="status">
+            {paused ? "Current edit" : "Preview only"} &middot; {source.name}
+          </span>
+          <button onClick={() => setPaused(!paused)}>
+            {paused ? "Resume preview" : "Revert preview"}
+          </button>
+          {!paused && (
+            <button
+              className="primary button"
+              onClick={() => {
+                if (!recipe && selected) {
+                  setRecentIds(recordRecentPreset(selected.id));
+                }
+                onApply(values);
+                close();
+              }}
+            >
+              {recipe ? "Apply recipe" : "Apply preset"}
+            </button>
+          )}
+        </div>
+      )}
       <div className="look-columns">
         <section>
           <div className="look-actions">
@@ -341,7 +385,10 @@ export function Looks({
                   Apply mode
                   <select
                     value={merge ? "merge" : "replace"}
-                    onChange={(e) => setMerge(e.target.value === "merge")}
+                    onChange={(e) => {
+                      setPaused(false);
+                      setMerge(e.target.value === "merge");
+                    }}
                   >
                     <option value="merge">Merge specified values</option>
                     <option value="replace">Replace all adjustments</option>
@@ -350,9 +397,17 @@ export function Looks({
               )}
               {source && (
                 <div className="recipe-summary">
+                  <p>
+                    Current &rarr; pending
+                    {!merge && onApply
+                      ? " (unspecified adjustments reset)"
+                      : ""}
+                  </p>
                   {Object.entries(source.adjustments).map(([k, v]) => (
                     <span key={k}>
-                      {k.replace(/([A-Z])/g, " $1")} <b>{v}</b>
+                      {k.replace(/([A-Z])/g, " $1")}{" "}
+                      {edit.adjustments[k as keyof Adjustments]} &rarr;{" "}
+                      <b>{v}</b>
                     </span>
                   ))}
                 </div>
@@ -360,6 +415,13 @@ export function Looks({
             </>
           ) : (
             <>
+              <input
+                type="search"
+                aria-label="Search presets"
+                placeholder="Search presets"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
               <select
                 aria-label="Preset category"
                 value={filter}
@@ -381,14 +443,24 @@ export function Looks({
                 ))}
               </select>
               {recentLooks.length > 0 && (
-                <div className="org-toolbar" role="group" aria-label="Recent presets">
-                  <span style={{ fontSize: 11, fontWeight: 700, color: "#4f5f73" }}>
+                <div
+                  className="org-toolbar"
+                  role="group"
+                  aria-label="Recent presets"
+                >
+                  <span
+                    style={{ fontSize: 11, fontWeight: 700, color: "#4f5f73" }}
+                  >
                     Recent:
                   </span>
                   {recentLooks.map((item) => (
                     <span
                       key={item.id}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 2 }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 2,
+                      }}
                     >
                       <button
                         type="button"
@@ -403,7 +475,9 @@ export function Looks({
                         className="icon-btn"
                         style={{ width: 22, height: 22 }}
                         aria-label={"Remove " + item.name + " from recent"}
-                        onClick={() => setRecentIds(removeRecentPreset(item.id))}
+                        onClick={() =>
+                          setRecentIds(removeRecentPreset(item.id))
+                        }
                       >
                         <X size={11} aria-hidden="true" />
                       </button>
@@ -418,7 +492,11 @@ export function Looks({
                   </button>
                 </div>
               )}
-              <div className="look-options" role="group" aria-label="Preset list">
+              <div
+                className="look-options"
+                role="group"
+                aria-label="Preset list"
+              >
                 {visible.map((item) => (
                   <button
                     key={item.id}
@@ -443,7 +521,9 @@ export function Looks({
           )}
         </section>
         <section>
-          <Preview image={image} edit={edit} values={values} large />
+          {!onApply && (
+            <Preview image={image} edit={edit} values={values} large />
+          )}
           {selected?.hint && !recipe && (
             <p className="preset-hint">{selected.hint}</p>
           )}
@@ -457,7 +537,10 @@ export function Looks({
                   min="0"
                   max="100"
                   value={intensity}
-                  onChange={(e) => setIntensity(Number(e.target.value))}
+                  onChange={(e) => {
+                    setPaused(false);
+                    setIntensity(Number(e.target.value));
+                  }}
                 />
               </label>
               <div className="look-actions">
@@ -585,20 +668,6 @@ export function Looks({
                 <button onClick={() => store(title, values)}>
                   Save as preset
                 </button>
-                {source && onApply && (
-                  <button
-                    className="primary button"
-                    onClick={() => {
-                      if (!recipe && selected) {
-                        setRecentIds(recordRecentPreset(selected.id));
-                      }
-                      onApply(values);
-                      close();
-                    }}
-                  >
-                    {recipe ? "Apply recipe" : "Apply preset"}
-                  </button>
-                )}
                 {source && !onApply && onImport && (
                   <button
                     className="primary button"

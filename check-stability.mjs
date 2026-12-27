@@ -17,6 +17,7 @@ try {
   await p.goto(server.resolvedUrls.local[0]);
   await button("Settings").waitFor();
   await button("Settings").click();
+  await button("Backup and restore").click();
   const input = p.locator('input[accept^=".json"]');
   for (const n of [200, 1]) {
     const looks = Array.from({ length: n }, (_, i) => ({

@@ -69,7 +69,7 @@ try {
   await expect(project).toHaveValue("landscape");
   await page.getByLabel("Exposure value").fill("0.4");
   await page.getByLabel("Exposure value").blur();
-  await page.getByText("More studio tools", { exact: true }).click();
+  await page.getByText("Import photo", { exact: true }).click();
   await fits();
   await (await choose(button("Camera"), "camera")).setFiles([]);
   await expect(page.getByLabel("Exposure value")).toHaveValue("0.4");
@@ -96,9 +96,9 @@ try {
   await (
     await choose(batchButton("Gallery"), "gallery", true)
   ).setFiles([jpg, png]);
-  await expect(page.getByRole("heading", { name: "Photos (2)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1. Photos (2)" })).toBeVisible();
   await (await choose(batchButton("Camera"), "camera")).setFiles(jpg);
-  await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1. Photos (3)" })).toBeVisible();
   await (
     await choose(batchButton("Browse Files"), "files", true)
   ).setFiles(bad);
@@ -106,7 +106,7 @@ try {
     "Unsupported files skipped",
   );
   await (await choose(batchButton("Gallery"), "gallery", true)).setFiles(png);
-  await expect(page.getByRole("heading", { name: "Photos (4)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1. Photos (4)" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log(

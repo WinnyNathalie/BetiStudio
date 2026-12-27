@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { androidPhotos, photoAccept, PhotoSources, pickPhoto } from "./PhotoSources";
 import { Images, X, Download, Plus } from "lucide-react";
@@ -165,11 +166,13 @@ export function Batch({
   const { list, failed } = useLooks();
   const [photos, setPhotos] = useState<(Photo & { key: number })[]>([]);
   const nextId = useRef(0);
-  const [current, setCurrent] = useState<Photo>();
+  const [currentKey, setCurrentKey] = useState<number>();
+  const [presetQuery, setPresetQuery] = useState("");
   const [preset, setPreset] = useState("");
   const [raw, setRaw] = useState("");
   const [recipe, setRecipe] = useState(false);
   const [merge, setMerge] = useState(true);
+  const [strengthDraft, setStrengthDraft] = useState<string>();
   const [intensity, setIntensity] = useState(100);
   const [output, setOutput] = useState("projects");
   const [running, setRunning] = useState(false);
@@ -227,14 +230,8 @@ export function Batch({
     }));
     setPhotos((prev) => [...prev, ...files]);
   }
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => {
-      controller.current?.abort();
-      el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
+  useEffect(() => () => controller.current?.abort(), []);
   const parsed = useMemo(() => {
     if (!recipe || !raw.trim()) return;
     try {
@@ -269,10 +266,19 @@ export function Batch({
           : undefined,
     [source, recipe, merge, intensity, product, preset],
   );
-  const focus = photos.find((p) => p === current) ?? photos[0];
+  const focus = photos.find((p) => p.key === currentKey) ?? photos[0];
   const count = results.filter((r) => !r.error).length;
-  const remove = (photo: Photo) =>
-    setPhotos((prev) => prev.filter((p) => p !== photo));
+  function resetPhoto(key: number) {
+    setVariants((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
+  const remove = (photo: (typeof photos)[number]) => {
+    setPhotos((prev) => prev.filter((p) => p.key !== photo.key));
+    resetPhoto(photo.key);
+  };
   function toggle(project: Project) {
     const found = photos.find(
       (p) => "project" in p && p.project.id === project.id,
@@ -335,7 +341,17 @@ export function Batch({
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   function retry() {
-    setPhotos(photos.filter((_, i) => !results[i] || results[i].error));
+    // The result order belongs to this completed run. Keep the same queue
+    // entries (including keys) even when earlier successes are removed.
+    const remaining = photos.filter((_, i) => !results[i] || results[i].error);
+    setPhotos(remaining);
+    setVariants((previous) =>
+      Object.fromEntries(
+        remaining
+          .filter((p) => previous[p.key])
+          .map((p) => [p.key, previous[p.key]]),
+      ),
+    );
     setResults([]);
     setStarted(false);
     setError("");
@@ -440,7 +456,7 @@ export function Batch({
               }}
             >
               <div className="batch-heading">
-                <h3>Photos ({photos.length})</h3>
+                <h3>1. Photos ({photos.length})</h3>
                 {!androidPhotos && (
                   <button
                     className="button"
@@ -522,7 +538,7 @@ export function Batch({
                       <div key={p.key}>
                         <button
                           aria-pressed={focus === p}
-                          onClick={() => setCurrent(p)}
+                          onClick={() => setCurrentKey(p.key)}
                         >
                           {i + 1}. {p.name}
                         </button>
@@ -539,7 +555,7 @@ export function Batch({
               )}
             </section>
             <section>
-              <h3>Apply one look</h3>
+              <h3>2. Apply one look</h3>
               <div className="look-actions">
                 <button aria-pressed={!recipe} onClick={() => setRecipe(false)}>
                   Presets
@@ -600,6 +616,13 @@ export function Batch({
                 </>
               ) : (
                 <>
+                  <input
+                    type="search"
+                    aria-label="Filter looks"
+                    placeholder="Find by name or category"
+                    value={presetQuery}
+                    onChange={(e) => setPresetQuery(e.target.value)}
+                  />
                   <label>
                     Preset
                     <select
@@ -607,12 +630,20 @@ export function Batch({
                       onChange={(e) => setPreset(e.target.value)}
                     >
                       <option value="">Choose a preset</option>
-                      {list.map((l) => (
-                        <option value={l.id} key={l.id}>
-                          {l.favorite ? "★ " : ""}
-                          {l.name} · {l.category}
-                        </option>
-                      ))}
+                      {list
+                        .filter(
+                          (l) =>
+                            l.id === preset ||
+                            (l.name + " " + l.category)
+                              .toLowerCase()
+                              .includes(presetQuery.trim().toLowerCase()),
+                        )
+                        .map((l) => (
+                          <option value={l.id} key={l.id}>
+                            {l.favorite ? "★ " : ""}
+                            {l.name} · {l.category}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   {failed && <p role="alert">Local presets unavailable.</p>}
@@ -626,12 +657,29 @@ export function Batch({
                       onChange={(e) => setIntensity(Number(e.target.value))}
                     />
                   </label>
+                  <label>
+                    Strength (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={strengthDraft ?? intensity}
+                      onChange={(e) => {
+                        setStrengthDraft(e.target.value);
+                        if (e.target.value && e.target.validity.valid)
+                          setIntensity(e.target.valueAsNumber);
+                      }}
+                      onBlur={() => setStrengthDraft(undefined)}
+                    />
+                  </label>
                   <p>
                     Presets replace light and color settings. Each crop and
                     rotation stays in place.
                   </p>
                 </>
               )}
+              <h3>3. Choose delivery</h3>
               <label>
                 Output
                 <select
@@ -655,7 +703,8 @@ export function Batch({
                           templates.find((t) => t.id === e.target.value)
                             ?.kitId ?? "",
                         );
-                        setVariants({});
+                        // Only explicit fields are keyed by the queue entry.
+                        // Defaults are read from the selected template at use time.
                       }}
                     >
                       <option value="">No template</option>
@@ -687,6 +736,28 @@ export function Batch({
                         Template size and placement. Leave preset empty to keep
                         source colors.
                       </p>
+                      {!isDetail(product) && (
+                        <>
+                          <p>
+                            Field overrides last until you close this batch.
+                          </p>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={!Object.keys(variants).length}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Reset all photo fields to template defaults? This cannot be undone.",
+                                )
+                              )
+                                setVariants({});
+                            }}
+                          >
+                            Reset all batch fields
+                          </button>
+                        </>
+                      )}
                       {isDetail(product) ? (
                         <p>Clean detail. No text or branding.</p>
                       ) : (
@@ -702,19 +773,25 @@ export function Batch({
                                   <input
                                     maxLength={256}
                                     value={variant(p.key)?.fields[k]}
-                                    onChange={(e) =>
-                                      setVariants({
-                                        ...variants,
-                                        [p.key]: {
-                                          ...variants[p.key],
-                                          [k]: e.target.value,
-                                        },
-                                      })
-                                    }
+                                    onChange={(e) => {
+                                      const value = e.target.value;
+                                      setVariants((prev) => ({
+                                        ...prev,
+                                        [p.key]: { ...prev[p.key], [k]: value },
+                                      }));
+                                    }}
                                   />
                                 </label>
                               ),
                             )}
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={!variants[p.key]}
+                              onClick={() => resetPhoto(p.key)}
+                            >
+                              Reset photo fields
+                            </button>
                           </details>
                         ))
                       )}
@@ -823,8 +900,8 @@ export function Batch({
                           project: photos[0]?.name || "photo",
                           index: 0,
                           preset: settings?.recipe.name || "look",
-                          width: Number(size) || 2048,
-                          height: Number(size) || 2048,
+                          width: product?.width ?? (Number(size) || 2048),
+                          height: product?.height ?? (Number(size) || 2048),
                           brand: brandKit.text,
                           format: "jpg",
                         },
@@ -845,7 +922,15 @@ export function Batch({
             </section>
           </div>
           <footer>
-            <span>Originals stay unchanged.</span>
+            <span>
+              {photos.length} photos &middot;{" "}
+              {output === "projects"
+                ? "Editable copies"
+                : product
+                  ? product.name + " / JPEG ZIP"
+                  : "JPEG ZIP"}
+              . Originals stay unchanged.
+            </span>
             <button
               className="primary"
               disabled={!settings || !photos.length}

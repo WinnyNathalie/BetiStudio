@@ -1,4 +1,4 @@
-import { decodeEdit } from "./editCodec";
+import { decodeEdit, sameEdit } from "./editCodec";
 import Dexie from "dexie";
 import { initialEdit, render, type Edit } from "./engine";
 
@@ -9,6 +9,8 @@ export type Project = {
   updated: number;
   edit: Edit;
   revision: number;
+  // Last general revision that persisted new editing content.
+  editRevision?: number;
   generation?: string;
   sample: boolean;
   thumbnail: string;
@@ -127,6 +129,7 @@ function patchMetadata(
     if (item)
       await projectsTable.update(id, {
         ...patch,
+        editRevision: item.editRevision ?? item.revision,
         revision: item.revision + 1,
         updated: Date.now(),
       });
@@ -246,7 +249,7 @@ export function removeProject(expected: Project) {
   );
 }
 
-export async function emptyRecycleBin(): Promise<number> {
+export async function emptyRecycleBin(expected?: readonly Project[]): Promise<number> {
   return db.transaction(
     "rw",
     projectsTable,
@@ -255,6 +258,14 @@ export async function emptyRecycleBin(): Promise<number> {
     snapshotsTable,
     async () => {
       const trashed = await listDeletedProjects();
+      // A confirmation only covers the exact records the user saw.
+      if (expected) {
+        const confirmed = new Map(expected.map((item) => [item.id, item]));
+        if (trashed.length !== confirmed.size || trashed.some((item) => {
+          const before = confirmed.get(item.id);
+          return !before?.deletedAt || !matchesProject(item, before);
+        })) return 0;
+      }
       for (const item of trashed) await deleteProjectRecords(item.id);
       return trashed.length;
     },
@@ -480,17 +491,20 @@ export async function prepare(
   }
 }
 
+function storedEdit(edit: Edit) {
+  return decodeEdit({
+    ...edit,
+    adjustments: { ...initialEdit().adjustments, ...edit.adjustments },
+  });
+}
+
 export async function reopen(id: string): Promise<Session> {
   return db.transaction("r", projectsTable, originalsTable, async () => {
     const project = await projectsTable.get(id);
     const original = await originalsTable.get(id);
     if (!project || project.deletedAt || !original || project.version !== 1)
       throw Error("This project is unavailable in this browser.");
-    project.edit.adjustments = {
-      ...initialEdit().adjustments,
-      ...project.edit.adjustments,
-    };
-    project.edit = decodeEdit(project.edit);
+    project.edit = storedEdit(project.edit);
     return { project, source: original.source };
   });
 }
@@ -503,6 +517,7 @@ export async function save(session: Session, next: Project) {
       const saved = {
         ...next,
         revision: 1,
+        editRevision: 1,
         updated: Date.now(),
         generation: next.generation ?? randomId(),
       };
@@ -526,6 +541,14 @@ export async function save(session: Session, next: Project) {
         edit: next.edit,
         name: next.name,
         thumbnail: next.thumbnail,
+        // The persisted record is authoritative, even for a cloned or
+        // in-place modified session. Older projects can lack newer controls.
+        editRevision: sameEdit(
+          Object.keys(previous.edit.adjustments).length < Object.keys(next.edit.adjustments).length
+            ? storedEdit(previous.edit)
+            : previous.edit,
+          next.edit,
+        ) ? previous.editRevision ?? previous.revision : revision + 1,
         revision: revision + 1,
         updated: Date.now(),
       };

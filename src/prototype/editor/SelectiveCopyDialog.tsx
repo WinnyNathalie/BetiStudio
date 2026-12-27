@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useStudioDialog } from "../useStudioDialog";
+import { useRef, useState } from "react";
 import { ClipboardPaste, Copy, X } from "lucide-react";
 import {
   COPY_CATEGORIES,
@@ -19,13 +20,7 @@ export function SelectiveCopyDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<CopyCategory[]>(initialCategories);
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   function toggle(cat: CopyCategory) {
     setSelected((prev) =>

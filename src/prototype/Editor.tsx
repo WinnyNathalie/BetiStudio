@@ -1,4 +1,6 @@
 import { androidPhotos, PhotoSources, type PhotoSource } from "./PhotoSources";
+import { PackageOpen, History, Milestone, Focus, Stamp } from "lucide-react";
+import { AdjustmentNumber } from "./editor/AdjustmentNumber";
 import { sampleCanvasColor } from "../colorInspector";
 import { PointCurve } from "./editor/PointCurve";
 import { createRenderClient } from "../renderClient";
@@ -33,7 +35,12 @@ import {
   type ExportProfile,
 } from "../multiExport";
 import { formatFilename } from "../fileNaming";
-import { loadRecoveryDraft, type RecoveryDraft } from "../recovery";
+import {
+  loadRecoveryDraft,
+  recoveryConflict,
+  recoveryName,
+  removePresentedDraft,
+} from "../recovery";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -108,9 +115,9 @@ const colorModes = [
   "Grading",
   "Effects",
 ] as const;
-type Tool = "Light" | "Color" | "Crop" | "Brush";
+type Tool = "Retouch" | "Detail" | "Light" | "Color" | "Crop" | "Brush";
 type Adjustment = keyof Adjustments;
-const fields: Record<"Light" | "Color", Adjustment[]> = {
+const fields: Record<"Detail" | "Light" | "Color", Adjustment[]> = {
   Light: [
     "exposure",
     "contrast",
@@ -120,12 +127,15 @@ const fields: Record<"Light" | "Color", Adjustment[]> = {
     "blacks",
     "brightness",
   ],
-  Color: ["temperature", "tint", "vibrance", "saturation", "sharpening"],
+  Color: ["temperature", "tint", "vibrance", "saturation"],
+  Detail: ["sharpening"],
 };
 const tools = [
   { name: "Light" as Tool, icon: Sun },
   { name: "Color" as Tool, icon: SlidersHorizontal },
+  { name: "Detail" as Tool, icon: Focus },
   { name: "Crop" as Tool, icon: Crop },
+  { name: "Retouch" as Tool, icon: Stamp },
   { name: "Brush" as Tool, icon: Brush },
 ];
 const label = (key: string) => key.charAt(0).toUpperCase() + key.slice(1);
@@ -156,10 +166,12 @@ function IconButton({
   );
 }
 export function Editor({
+  initialStudio,
   session,
   onBack,
   onImport,
 }: {
+  initialStudio: boolean;
   session: Session;
   onBack: () => void;
   onImport: (source?: PhotoSource) => void;
@@ -211,7 +223,7 @@ export function Editor({
     [targetSizeKB, setTargetSizeKB] = useState<number>(0),
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
-    [productStudioOpen, setProductStudioOpen] = useState(false),
+    [productStudioOpen, setProductStudioOpen] = useState(initialStudio),
     [advancedToolsOpen, setAdvancedToolsOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
     [historyOpen, setHistoryOpen] = useState(false),
@@ -223,17 +235,9 @@ export function Editor({
     [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
       () => new Set(),
     ),
-    [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(() => {
-      const draft = loadRecoveryDraft(session.project.id, session.project);
-      if (
-        draft &&
-        draft.updatedAt > session.project.updated &&
-        draft.revision === session.project.revision
-      ) {
-        return draft;
-      }
-      return null;
-    }),
+    [recoveryDraft, setRecoveryDraft] = useState(() =>
+      loadRecoveryDraft(session.project.id, session.project),
+    ),
     [canShareFiles] = useState(() => {
       try {
         return (
@@ -311,7 +315,9 @@ export function Editor({
   const [source, setSource] = useState<{ x: number; y: number } | null>(null);
   const [spot, setSpot] = useState({ radiusPct: 3, opacity: 100, feather: 50 });
   const [reading, setReading] = useState("");
+  const pickRequest = useRef(0);
   const startPick = (mode: typeof pick) => {
+    pickRequest.current++;
     setPickingWb(false);
     setSplitOpen(false);
     setCompare(false);
@@ -324,15 +330,49 @@ export function Editor({
           : "Tap the photo to sample.",
       );
   };
-  useEffect(() => {
-    setPick(null);
+  const retouchMemory = useRef({ pick, source });
+  // Spots are sampled in the transformed output, not the viewport. A change
+  // of geometry invalidates a pending source even while Retouch is hidden.
+  useLayoutEffect(() => {
+    retouchMemory.current.source = null;
     setSource(null);
-  }, [tool]);
+  }, [
+    edit.ratio,
+    edit.rotation,
+    edit.flipX,
+    edit.flipY,
+    edit.frame.x,
+    edit.frame.y,
+    edit.frame.width,
+    edit.frame.height,
+    edit.frame.angle,
+    edit.perspective?.vertical,
+    edit.perspective?.horizontal,
+    edit.perspective?.distortion,
+  ]);
+  function chooseTool(next: Tool) {
+    if (next !== tool) {
+      pickRequest.current++;
+      if (next === "Retouch" && retouchMemory.current.pick) {
+        setCompare(false);
+        setSplitOpen(false);
+      }
+      if (tool === "Retouch") retouchMemory.current = { pick, source };
+      setPick(next === "Retouch" ? retouchMemory.current.pick : null);
+      setSource(next === "Retouch" ? retouchMemory.current.source : null);
+    }
+    setTool(next);
+    setPanel(true);
+    setPickingWb(false);
+    if (next === "Light" || (next === "Color" && mode === "Tone Curve"))
+      setMode("Basic");
+  }
   useEffect(() => {
     if (!splitOpen) setCompareSnapshot(null);
   }, [splitOpen]);
   const tapStart = useRef<{ x: number; y: number } | null>(null);
-  const showingOriginal = compare || peek;
+  const [lookPreview, setLookPreview] = useState<Adjustments>();
+  const showingOriginal = !lookPreview && (compare || peek);
   const painting =
     tool === "Brush" &&
     panel &&
@@ -390,7 +430,17 @@ export function Editor({
   // pointer event can starve the preview until the pointer stops moving.
   const latestDrag = useRef(effectiveEdit);
   const scheduleDrag = useRef<(() => void) | null>(null);
-  const settledEdit = interacting ? null : effectiveEdit;
+  const previewEdit = useMemo(
+    () =>
+      lookPreview && library
+        ? applyDisabledGroups(
+            { ...edit, adjustments: lookPreview },
+            disabledGroups,
+          )
+        : effectiveEdit,
+    [lookPreview, library, edit, disabledGroups, effectiveEdit],
+  );
+  const settledEdit = interacting ? null : previewEdit;
   useLayoutEffect(() => {
     latestDrag.current = effectiveEdit;
     if (interacting) scheduleDrag.current?.();
@@ -627,6 +677,7 @@ export function Editor({
       return false;
     }
     function onKeyDown(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && fullscreen) {
         setFullscreen(false);
         setPanel(true);
@@ -736,20 +787,36 @@ export function Editor({
     };
   });
 
+  const lastThumb = useRef<typeof edit | undefined>(undefined);
   useEffect(() => {
-    if (!bitmap || interacting || showingOriginal || edit === session.project.edit) return;
+    if (
+      edit === lastThumb.current ||
+      library ||
+      !bitmap ||
+      interacting ||
+      showingOriginal ||
+      edit === session.project.edit
+    )
+      return;
     let alive = true;
     const timer = setTimeout(async () => {
       const pending = clean.current;
       const out = await pending?.catch(() => null);
-      if (alive && out && pending === clean.current && current.current === edit)
+      if (
+        alive &&
+        out &&
+        pending === clean.current &&
+        current.current === edit
+      ) {
+        lastThumb.current = edit;
         autosave.change({ thumbnail: thumbnail(out) });
+      }
     }, 450);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [edit, bitmap, showingOriginal, session, interacting]);
+  }, [edit, bitmap, showingOriginal, session, interacting, library]);
   const [longEdge, setLongEdge] = useState(1350);
   const uncropped = bitmap
     ? geometry(bitmap, {
@@ -968,6 +1035,10 @@ export function Editor({
       : `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
     return { blob: encoded.blob, safeName };
   }
+  const zipPattern = customFilename || filename.includes("{")
+            ? filename
+            : "{project}-{width}x{height}";
+  const zipArchive = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
   async function handleExportMultiSize(profiles: ExportProfile[]) {
     if (!bitmap || busy || !profiles.length) return;
     const token = ++exportToken.current;
@@ -984,10 +1055,7 @@ export function Editor({
         format,
         quality,
         targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
-        namingTemplate:
-          customFilename || filename.includes("{")
-            ? filename
-            : "{project}-{width}x{height}",
+        namingTemplate: zipPattern,
         brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
         logoImage,
         signal: abort.signal,
@@ -1007,7 +1075,7 @@ export function Editor({
       const url = URL.createObjectURL(res.blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
+      a.download = zipArchive;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       if (res.failed.length || res.results.some((r) => r.exceedsTarget)) {
@@ -1096,8 +1164,16 @@ export function Editor({
     Effects: effectKeys.some((k) => edit.adjustments[k] !== 0),
   };
   const toolModified: Record<Tool, boolean> = {
-    Light: fields.Light.some((k) => edit.adjustments[k] !== 0),
-    Color: Object.values(modeModified).some(Boolean),
+    Retouch: !!edit.retouch?.length,
+    Detail: edit.adjustments.sharpening !== 0,
+    Light:
+      modeModified["Tone Curve"] ||
+      fields.Light.some((k) => edit.adjustments[k] !== 0),
+    Color:
+      modeModified.Basic ||
+      modeModified.HSL ||
+      modeModified.Grading ||
+      modeModified.Effects,
     Crop:
       edit.ratio !== "original" ||
       edit.rotation !== 0 ||
@@ -1196,6 +1272,15 @@ export function Editor({
   };
   const lookTools = (
     <>
+      <button
+        aria-label="Product Studio"
+        title="Product Studio"
+        disabled={!bitmap}
+        onClick={() => setProductStudioOpen(true)}
+      >
+        <PackageOpen size={19} aria-hidden="true" />
+        <span>Product Studio</span>
+      </button>
       <button disabled={!bitmap} onClick={() => setLibrary("presets")}>
         <Sparkles size={19} />
         <span>Presets</span>
@@ -1206,11 +1291,40 @@ export function Editor({
         onClick={() => setLibrary("recipe")}
       >
         <ClipboardList size={19} />
-        <span>Recipe</span>
+        <span>Edit Recipe</span>
+      </button>
+      <button
+        aria-label="History &amp; Snapshots"
+        title="History &amp; Snapshots"
+        onClick={() => setHistoryOpen(true)}
+      >
+        <History size={19} aria-hidden="true" />
+        <span>History</span>
+      </button>
+      <button
+        aria-label="Checkpoints"
+        title="Versions and checkpoints"
+        onClick={() => setVersionsOpen(true)}
+      >
+        <Milestone size={19} aria-hidden="true" />
+        <span>Versions</span>
       </button>
     </>
   );
+  const curveOpen = tool === "Light" && mode === "Tone Curve";
+  const group: AdjustmentGroupId = curveOpen
+    ? "Tone Curve"
+    : tool === "Light"
+      ? "Light"
+      : mode === "Basic"
+        ? "Color"
+        : mode;
   function categoryReset() {
+    if (tool === "Retouch") {
+      if (edit.retouch?.length && window.confirm("Remove all retouch spots?"))
+        commit({ ...current.current, retouch: [] });
+      return;
+    }
     if (tool === "Brush") {
       brush.reset();
       return;
@@ -1226,7 +1340,7 @@ export function Editor({
       });
       return;
     }
-    if (tool === "Color" && mode === "Tone Curve" && edit.curves) {
+    if (curveOpen && edit.curves) {
       const next = { ...edit, adjustments: { ...edit.adjustments } };
       delete next.curves;
       for (const key of curveKeys) next.adjustments[key] = 0;
@@ -1234,7 +1348,7 @@ export function Editor({
       return;
     }
     resetFields(
-      tool === "Light" || mode === "Basic"
+      (!curveOpen && tool !== "Color") || mode === "Basic"
         ? fields[tool]
         : [
             ...{
@@ -1246,6 +1360,11 @@ export function Editor({
           ],
     );
   }
+  const canRestore =
+    recoveryDraft &&
+    !recoveryConflict(recoveryDraft, session.project) &&
+    edit === session.project.edit &&
+    name === session.project.name;
   return (
     <div className="editor-shell">
       {autosave.error && (
@@ -1258,29 +1377,75 @@ export function Editor({
       {recoveryDraft && (
         <div className="recovery-banner" role="status">
           <span>
-            Unsaved edits from an earlier session were recovered (
-            {new Date(recoveryDraft.updatedAt).toLocaleTimeString()}).
+            {canRestore
+              ? "Unsaved changes available"
+              : "Edits differ. Download the draft to restore as a separate project"}{" "}
+            ({new Date(recoveryDraft.updatedAt).toLocaleString()}).
           </span>
           <div className="recovery-banner-actions">
+            {canRestore && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={async () => {
+                  const nextName = recoveryName(recoveryDraft, session.project);
+                  commit(recoveryDraft.edit, "Restore edits");
+                  if (nextName !== name) {
+                    setName(nextName);
+                    autosave.change({ name: nextName });
+                  }
+                  setRecoveryDraft(null);
+                  if (await autosave.flush()) {
+                    removePresentedDraft(recoveryDraft);
+                    setToast("Recovered unsaved edits");
+                  }
+                }}
+              >
+                Restore edits
+              </button>
+            )}
             <button
               type="button"
-              className="button primary"
-              onClick={() => {
-                commit(recoveryDraft.edit);
-                setName(recoveryDraft.name);
-                autosave.change({ name: recoveryDraft.name });
-                setRecoveryDraft(null);
-                setToast("Recovered unsaved edits");
-              }}
+              className="button"
+              onClick={() =>
+                downloadBackup(
+                  session.source,
+                  recoveryDraft.name,
+                  recoveryDraft.edit,
+                ).catch(() =>
+                  setToast(
+                    "Could not download the draft. It is still saved locally.",
+                  ),
+                )
+              }
             >
-              Restore edits
+              Download draft .beti
             </button>
             <button
               type="button"
               className="button"
               onClick={() => {
+                if (
+                  !window.confirm(
+                    "Discard this local draft? This cannot be undone.",
+                  )
+                )
+                  return;
+                if (!removePresentedDraft(recoveryDraft)) {
+                  setToast(
+                    "Draft changed or storage unavailable. Reopen the project.",
+                  );
+                  return;
+                }
                 setRecoveryDraft(null);
               }}
+            >
+              Discard draft
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => setRecoveryDraft(null)}
             >
               Dismiss
             </button>
@@ -1340,15 +1505,12 @@ export function Editor({
           {tools.map(({ name: toolName, icon: Icon }) => (
             <button
               key={toolName}
+              aria-pressed={tool === toolName && panel}
               className={tool === toolName ? "active" : ""}
-              onClick={() => {
-                setTool(toolName);
-                setPanel(true);
-                if (toolName !== "Color") setPickingWb(false);
-              }}
+              onClick={() => chooseTool(toolName)}
             >
               <Icon size={20} aria-hidden="true" />
-              <span>{toolName}</span>
+              <span>{toolName === "Brush" ? "Masking" : toolName}</span>
               {toolModified[toolName] && (
                 <i className="edit-dot" aria-hidden="true" />
               )}
@@ -1405,10 +1567,16 @@ export function Editor({
                   y = (e.clientY - box.top) / box.height;
                 if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
                 if (pick === "inspect" || pick === "range") {
+                  const request = ++pickRequest.current;
                   const pending = clean.current;
                   void pending
                     ?.then((out) => {
-                      if (!out || pending !== clean.current) return;
+                      if (
+                        !out ||
+                        pending !== clean.current ||
+                        request !== pickRequest.current
+                      )
+                        return;
                       const c = sampleCanvasColor(
                         out,
                         Math.floor(x * out.width),
@@ -1745,27 +1913,16 @@ export function Editor({
           <div className="inspector-title">
             <div>
               <span>ADJUST</span>
-              <h2>{tool}</h2>
+              <h2>{tool === "Brush" ? "Masking" : tool}</h2>
             </div>
             <div>
               {(tool === "Light" || tool === "Color") && (
                 <button
                   type="button"
                   className="reset-link"
-                  aria-pressed={disabledGroups.has(
-                    tool === "Light"
-                      ? "Light"
-                      : mode === "Basic"
-                        ? "Color"
-                        : mode,
-                  )}
+                  aria-pressed={disabledGroups.has(group)}
                   onClick={() => {
-                    const gid: AdjustmentGroupId =
-                      tool === "Light"
-                        ? "Light"
-                        : mode === "Basic"
-                          ? "Color"
-                          : mode;
+                    const gid = group;
                     setDisabledGroups((prev) => {
                       const next = new Set(prev);
                       if (next.has(gid)) next.delete(gid);
@@ -1774,15 +1931,7 @@ export function Editor({
                     });
                   }}
                 >
-                  {disabledGroups.has(
-                    tool === "Light"
-                      ? "Light"
-                      : mode === "Basic"
-                        ? "Color"
-                        : mode,
-                  )
-                    ? "Enable"
-                    : "Bypass"}
+                  {disabledGroups.has(group) ? "Enable" : "Bypass"}
                 </button>
               )}
               <button className="reset-link" onClick={categoryReset}>
@@ -1804,6 +1953,25 @@ export function Editor({
                 clipping={clipping}
                 onToggleClipping={() => setClipping(!clipping)}
               />
+              {tool === "Light" && (
+                <div className="color-tabs">
+                  <button
+                    aria-pressed={!curveOpen}
+                    onClick={() => setMode("Basic")}
+                  >
+                    Tone
+                  </button>
+                  <button
+                    aria-pressed={curveOpen}
+                    onClick={() => setMode("Tone Curve")}
+                  >
+                    Tone Curve
+                    {modeModified["Tone Curve"] && (
+                      <i className="edit-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
               {tool === "Color" && (
                 <div className="color-tabs modes">
                   {colorModes.map((tab) => (
@@ -1811,6 +1979,7 @@ export function Editor({
                       key={tab}
                       aria-pressed={tab === mode}
                       onClick={() => {
+                        if (tab === "Tone Curve") chooseTool("Light");
                         setMode(tab);
                         if (tab !== "Basic") setPickingWb(false);
                       }}
@@ -1822,6 +1991,23 @@ export function Editor({
                     </button>
                   ))}
                 </div>
+              )}
+              {tool === "Detail" && (
+                <div className="quick-edit-actions">
+                  <button
+                    type="button"
+                    disabled={!bitmap}
+                    onClick={() => setAdvancedToolsOpen(true)}
+                  >
+                    Denoise / LUT…
+                  </button>
+                </div>
+              )}
+              {tool === "Detail" && (
+                <p className="group-help">
+                  Sharpening follows Color bypass. Color is{" "}
+                  {disabledGroups.has("Color") ? "bypassed" : "enabled"}.
+                </p>
               )}
               {tool === "Color" && mode === "Basic" && (
                 <div className="wb-bar">
@@ -1855,7 +2041,70 @@ export function Editor({
                   )}
                 </div>
               )}
-              {tool === "Brush" ? (
+              {tool === "Retouch" ? (
+                <section className="retouch-controls">
+                  <p className="group-help">
+                    Choose a tool, then tap the photo. Undo removes the last
+                    edit.
+                  </p>
+                  <div className="quick-edit-actions">
+                    {(["inspect", "heal", "clone"] as const).map((m) => (
+                      <button
+                        key={m}
+                        aria-pressed={pick === m}
+                        onClick={() => startPick(m)}
+                      >
+                        {
+                          {
+                            inspect: "Inspect color",
+                            heal: "Heal spot",
+                            clone: "Clone stamp",
+                          }[m]
+                        }
+                      </button>
+                    ))}
+                  </div>
+                  {reading && <output>Rendered pixel {reading}</output>}
+                  {(pick === "clone" || pick === "heal") && (
+                    <>
+                      <p>
+                        {source
+                          ? "Tap targets or drag to pan."
+                          : "Tap a source on the photo."}
+                      </p>
+                      <button
+                        className="button"
+                        onClick={() => setSource(null)}
+                      >
+                        Reselect source
+                      </button>
+                      {(["radiusPct", "opacity", "feather"] as const).map(
+                        (k) => (
+                          <label key={k}>
+                            {k === "radiusPct" ? "Radius" : k} {spot[k]}%
+                            <input
+                              type="range"
+                              min={
+                                k === "radiusPct"
+                                  ? 0.5
+                                  : k === "opacity"
+                                    ? 10
+                                    : 0
+                              }
+                              max={k === "radiusPct" ? 15 : 100}
+                              step={k === "radiusPct" ? 0.5 : 1}
+                              value={spot[k]}
+                              onChange={(e) =>
+                                setSpot({ ...spot, [k]: +e.target.value })
+                              }
+                            />
+                          </label>
+                        ),
+                      )}
+                    </>
+                  )}
+                </section>
+              ) : tool === "Brush" ? (
                 <BrushPanel
                   pickColor={() => startPick("range")}
                   controls={brush.controls}
@@ -1950,7 +2199,7 @@ export function Editor({
                     </button>
                   </div>
                 </div>
-              ) : tool === "Color" && mode !== "Basic" ? (
+              ) : (tool === "Color" || tool === "Light") && mode !== "Basic" ? (
                 <AdvancedColor
                   mode={mode}
                   values={edit.adjustments}
@@ -1995,9 +2244,8 @@ export function Editor({
                               {label(key)}
                             </label>
                             <div>
-                              <input
-                                type="number"
-                                aria-label={`${label(key)} value`}
+                              <AdjustmentNumber
+                                name={label(key)}
                                 min={
                                   key === "exposure"
                                     ? -3
@@ -2008,24 +2256,9 @@ export function Editor({
                                 max={key === "exposure" ? 3 : 100}
                                 step={key === "exposure" ? 0.05 : 1}
                                 value={edit.adjustments[key]}
-                                onFocus={begin}
-                                onBlur={end}
-                                onChange={(e) =>
-                                  setValue(
-                                    key,
-                                    Math.max(
-                                      key === "exposure"
-                                        ? -3
-                                        : key === "sharpening"
-                                          ? 0
-                                          : -100,
-                                      Math.min(
-                                        key === "exposure" ? 3 : 100,
-                                        Number(e.target.value),
-                                      ),
-                                    ),
-                                  )
-                                }
+                                begin={begin}
+                                end={end}
+                                change={(value) => setValue(key, value)}
                               />
                               <button
                                 className="mini-reset"
@@ -2100,7 +2333,7 @@ export function Editor({
                   })}
                 </div>
               )}
-              {tool === "Color" && mode === "Tone Curve" && (
+              {curveOpen && (
                 <PointCurve
                   edit={edit}
                   begin={begin}
@@ -2114,60 +2347,16 @@ export function Editor({
                   <button onClick={() => startPick(null)}>Done sampling</button>
                 </div>
               )}
-              <details className="backup-option" style={{ marginTop: 12 }}>
-                <summary>More studio tools</summary>
-                {androidPhotos && (
+              {androidPhotos && (
+                <details className="backup-option">
+                  <summary>Import photo</summary>
                   <PhotoSources
                     pick={(source) => void autosave.leave(() => onImport(source))}
                   />
-                )}
-                <div className="quick-edit-actions">
-                  {(["inspect", "heal", "clone"] as const).map((m) => (
-                    <button
-                      key={m}
-                      aria-pressed={pick === m}
-                      onClick={() => startPick(m)}
-                    >
-                      {
-                        {
-                          inspect: "Inspect color",
-                          heal: "Heal spot",
-                          clone: "Clone stamp",
-                        }[m]
-                      }
-                    </button>
-                  ))}
-                </div>
-                {reading && <output>Rendered pixel {reading}</output>}
-                {(pick === "clone" || pick === "heal") && (
-                  <>
-                    <p>
-                      {source
-                        ? "Tap targets or drag to pan."
-                        : "Tap a source on the photo."}
-                    </p>
-                    <button className="button" onClick={() => setSource(null)}>
-                      Reselect source
-                    </button>
-                    {(["radiusPct", "opacity", "feather"] as const).map((k) => (
-                      <label key={k}>
-                        {k === "radiusPct" ? "Radius" : k} {spot[k]}%
-                        <input
-                          type="range"
-                          min={
-                            k === "radiusPct" ? 0.5 : k === "opacity" ? 10 : 0
-                          }
-                          max={k === "radiusPct" ? 15 : 100}
-                          step={k === "radiusPct" ? 0.5 : 1}
-                          value={spot[k]}
-                          onChange={(e) =>
-                            setSpot({ ...spot, [k]: +e.target.value })
-                          }
-                        />
-                      </label>
-                    ))}
-                  </>
-                )}
+                </details>
+              )}
+              <details className="backup-option">
+                <summary>Selective copy and paste</summary>
                 <div className="quick-edit-actions" style={{ marginTop: 6 }}>
                   <button
                     type="button"
@@ -2181,30 +2370,6 @@ export function Editor({
                     onClick={() => setSelectiveMode("paste")}
                   >
                     Selective paste…
-                  </button>
-                </div>
-                <div className="quick-edit-actions">
-                  <button type="button" onClick={() => setHistoryOpen(true)}>
-                    History &amp; Snapshots
-                  </button>
-                  <button type="button" onClick={() => setVersionsOpen(true)}>
-                    Checkpoints
-                  </button>
-                </div>
-                <div className="quick-edit-actions">
-                  <button
-                    type="button"
-                    disabled={!bitmap}
-                    onClick={() => setProductStudioOpen(true)}
-                  >
-                    Product Studio
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!bitmap}
-                    onClick={() => setAdvancedToolsOpen(true)}
-                  >
-                    Denoise / LUT…
                   </button>
                 </div>
               </details>
@@ -2229,7 +2394,11 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
-              <button onClick={() => commit(initialEdit())}>
+              <button
+                className="danger"
+                title="Reset all edits (Undo available)"
+                onClick={() => commit(initialEdit())}
+              >
                 Reset all edits
               </button>
             </div>
@@ -2240,14 +2409,12 @@ export function Editor({
         {tools.map(({ name: toolName, icon: Icon }) => (
           <button
             key={toolName}
+            aria-pressed={tool === toolName && panel}
             className={tool === toolName ? "active" : ""}
-            onClick={() => {
-              setTool(toolName);
-              setPanel(true);
-            }}
+            onClick={() => chooseTool(toolName)}
           >
             <Icon size={19} aria-hidden="true" />
-            <span>{toolName}</span>
+            <span>{toolName === "Brush" ? "Masking" : toolName}</span>
             {toolModified[toolName] && (
               <i className="edit-dot" aria-hidden="true" />
             )}
@@ -2261,7 +2428,16 @@ export function Editor({
           bitmap={bitmap}
           edit={effectiveEdit}
           projectName={name}
-          onClose={() => setProductStudioOpen(false)}
+          onClose={() => {
+            setProductStudioOpen(false);
+            if (initialStudio)
+              requestAnimationFrame(() => {
+                if (document.activeElement === document.body)
+                  document
+                    .querySelector<HTMLElement>(".editor-bar .icon-btn")
+                    ?.focus();
+              });
+          }}
         />
       )}
       {advancedToolsOpen && (
@@ -2355,7 +2531,11 @@ export function Editor({
           image={bitmap}
           edit={edit}
           start={library}
-          close={() => setLibrary(null)}
+          onPreview={setLookPreview}
+          close={() => {
+            setLookPreview(undefined);
+            setLibrary(null);
+          }}
           onApply={(adjustments) => {
             setCompare(false);
             commit({ ...current.current, adjustments });
@@ -2367,6 +2547,8 @@ export function Editor({
           crop={crop}
           exportPreviewUrl={exportPreviewUrl}
           filename={filename}
+          zipPattern={zipPattern}
+          zipArchive={zipArchive}
           format={format}
           size={size}
           longEdge={longEdge}
@@ -2374,7 +2556,10 @@ export function Editor({
           frameStyle={frameStyle}
           matteColor={matteColor}
           brandKit={brandKit}
-          onKit={(kit)=>{setBrandKit(kit);setApplyBrand(hasBrandContent(kit))}}
+          onKit={(kit) => {
+            setBrandKit(kit);
+            setApplyBrand(hasBrandContent(kit));
+          }}
           applyBrand={applyBrand}
           invalid={invalid}
           output={output}
@@ -2386,6 +2571,7 @@ export function Editor({
           )}
           busy={busy}
           progressLabel={exportProgress || error}
+          clearResult={() => { setExportProgress(""); setError(""); }}
           canShareFiles={canShareFiles}
           targetSizeKB={targetSizeKB}
           onTargetSizeKBChange={setTargetSizeKB}

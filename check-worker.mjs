@@ -185,7 +185,6 @@ try {
       ).toEqual(bright.slice(1));
       await release();
       await expect.poll(sample).toEqual(bright);
-      await page.getByText("More studio tools", { exact: true }).click();
       await button("History & Snapshots").click();
       await page.getByRole("tab", { name: /^Snapshots/ }).click();
       await button("Save snapshot").click();

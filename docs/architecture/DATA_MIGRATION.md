@@ -9,3 +9,9 @@ Preserve inserts missing records and keeps matching IDs. Project and original fo
 The seven IndexedDB stores participate in one transaction. Configuration writes happen synchronously at its end. If the transaction fails, compensation restores previous localStorage values in reverse order and reports rollback failures. A process crash between those stores or a concurrent settings writer cannot be made atomic by IndexedDB. Close other settings editors during migration and retain a separate backup. For manual verification use a disposable profile, restore, reopen and compare originals and exports before relying on the new copy.
 
 Run node check-migration.mjs, node check-tabs.mjs and node check-workspace.mjs for isolated upgrade, concurrency, compatibility, cancellation and fresh-profile checks. Never run destructive fixture setup against an existing browser profile.
+
+## Phase 09F.1 compatibility and rollback
+
+No schema bump, index, data rewrite or archive version change. Existing projects can lack `editRevision`. Metadata updates and unchanged edit saves initialize that optional value from the previous revision. Unknown earlier revision gaps are treated as possible competing edits. Old unsuffixed drafts without a base name remain readable for matching project generations, including generation-less original records. Unrelated newer names take precedence.
+
+Workspace export omits local edit lineage. Restore seeds the boundary from the destination revision on insert or confirmed replacement. Preserve keeps existing identity. Verify with `node check-recovery-metadata.mjs` in addition to the earlier migration checks. A rollback to older clients restores their timestamp filter and can leave the optional field stale after writes. Export unsaved versions separately and keep a workspace backup first. Avoid mixing old and new writers in one origin. A backup excludes pending recovery drafts.
