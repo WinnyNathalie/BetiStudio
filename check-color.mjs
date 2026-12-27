@@ -68,6 +68,7 @@ try {
       await fill("Output", "180");
       const curved = [192, 192, 180, 255];
       await expect.poll(pixel).toEqual(curved);
+      await button("Color").click();
       await button("Grading").click();
       await button("Highlights").click();
       const wheel = page.locator(".grade-wheel");

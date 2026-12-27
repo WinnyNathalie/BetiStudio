@@ -143,7 +143,7 @@ try {
     const advanced = () =>
       page.getByRole("button", { name: /Denoise \/ LUT/ }).click();
     const more = () =>
-      page.getByText("More studio tools", { exact: true }).click();
+      click("Detail");
     await more();
     await advanced();
     const denoise = page.getByLabel(/Luminance smoothing/);
@@ -151,6 +151,7 @@ try {
     const noiseValue = await denoise.inputValue();
     expect(Number(noiseValue)).toBeGreaterThan(0);
     await click("Close advanced tools");
+    await click("Light");
     await click("Product Studio");
     await expect
       .poll(() =>
@@ -193,6 +194,7 @@ try {
     await advanced();
     await expect(denoise).toHaveValue(noiseValue);
     await click("Close advanced tools");
+    await click("Light");
     await page.getByRole("button", { name: "Back to Home" }).click();
     await page
       .locator("input[accept^=image]")

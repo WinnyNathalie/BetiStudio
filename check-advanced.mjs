@@ -10,7 +10,7 @@ try {
   const url = server.resolvedUrls.local[0],
     button = (name) => p.getByRole("button", { name, exact: true });
   const click = (name) => button(name).click(),
-    more = () => p.getByText("More studio tools", { exact: true }).click();
+    more = () => p.getByText("Selective copy and paste", { exact: true }).click();
   const saved = () =>
     expect(p.locator(".editor-name span")).toHaveText("Saved locally", {
       timeout: 20000,
@@ -42,7 +42,7 @@ try {
   await file.setInputFiles("public/sample/landscape.jpg");
   const canvas = p.locator(".stage canvas");
   await expect.poll(() => canvas.evaluate((c) => c.height)).toBe(1200);
-  await more();
+  await click("Detail");
   const advanced = () =>
     p.getByRole("button", { name: /Denoise \/ LUT/ }).click();
   await advanced();
@@ -67,6 +67,7 @@ try {
     });
   await expect(p.getByText(/Enable identity/)).toBeVisible();
   await click("Close advanced tools");
+  await click("Retouch");
   await click("Inspect color");
   const tap = async (x, y) => {
     const b = await canvas.boundingBox();
@@ -83,7 +84,7 @@ try {
   await click("Done sampling");
   await click("Undo");
   await click("Redo");
-  await click("Brush");
+  await click("Masking");
   await click("Pick color range");
   await tap(0.4, 0.4);
   await expect(p.getByLabel("Active mask")).toContainText("Color");
@@ -118,7 +119,7 @@ try {
   await p.locator("#angle").focus();
   await p.keyboard.press("ArrowLeft");
   await click("Light");
-  if (!(await button("History & Snapshots").isVisible())) await more();
+  await expect(button("History & Snapshots")).toBeVisible();
   await click("History & Snapshots");
   await p.getByRole("tab", { name: /^Snapshots/ }).click();
   await p.getByLabel("Snapshot name").fill("Advanced");

@@ -170,7 +170,7 @@ try {
     ).toBeVisible();
     expect((await download("image/png")).pixel).toEqual(bright);
     await button("Split comparison").click();
-    await page.getByText("More studio tools", { exact: true }).click();
+    await button("Detail").click();
     const advanced = page.getByRole("dialog", {
       name: "Advanced editing tools",
     });
@@ -190,6 +190,7 @@ try {
     await button("Close advanced tools").click();
     await expect.poll(pixel).toEqual(bright);
     expect((await download("image/png")).max).toBe(0);
+    await button("Light").click();
     await button("Bypass").click();
     await button("Color").click();
     const saturation = page.getByLabel("Saturation value", { exact: true });

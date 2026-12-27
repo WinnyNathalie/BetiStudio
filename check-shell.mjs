@@ -89,6 +89,49 @@ try {
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.locator(".stage canvas").first().waitFor();
   await snap("light");
+  const sample = () =>
+    page
+      .locator(".stage canvas")
+      .first()
+      .evaluate((c) => c.toDataURL());
+  await expect.poll(async () => (await sample()).length).toBeGreaterThan(10000);
+  const original = await sample();
+  await click("Presets");
+  const choices = page
+    .getByRole("group", { name: "Preset list" })
+    .getByRole("button");
+  await choices.nth(0).click();
+  await choices.nth(1).click();
+  await choices.nth(2).click();
+  await expect.poll(async () => (await sample()) !== original).toBe(true);
+  await snap("drawer");
+  await click("Revert preview");
+  await expect.poll(async () => (await sample()) === original).toBe(true);
+  await choices.nth(1).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await sample()) === original).toBe(true);
+  await expect(button("Undo")).toBeDisabled();
+  await click("Show original photo");
+  await click("Edit Recipe");
+  const raw = page.getByLabel("Edit recipe text");
+  await raw.fill("Exposure: +1");
+  await expect.poll(async () => (await sample()) !== original).toBe(true);
+  await click("Revert preview");
+  await expect(raw).toHaveValue("Exposure: +1");
+  await click("Resume preview");
+  await page.keyboard.press("Escape");
+  await expect(button("Show edited photo")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await click("Show edited photo");
+  await expect(button("Undo")).toBeDisabled();
+  await click("Masking");
+  await click("Add radial mask");
+  await expect(button("Erase")).toHaveCount(0);
+  await snap("masking");
+  await click("Undo");
+  await click("Light");
   const stage = await page.locator(".stage canvas").first().elementHandle();
   const exposure = page.getByLabel("Exposure value");
   await exposure.fill("0.55");

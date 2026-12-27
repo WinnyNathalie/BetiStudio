@@ -7,11 +7,12 @@ See [observation mapping](../phase-10a/07_PRIORITIZED_BACKLOG.md) and [state own
 | Phase | Work | Status | Gate | Checkpoint |
 |---|---|---|---|---|
 |10B|W1,2,4,5,20 shell and library|VERIFIED WITH NON-BLOCKING LIMITATIONS|R1/R2 passed|638e1b23b9c8202870fe45d1368f9894d7df56ac|
-|10C|W8–10 workspace|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|see checkpoint log|
-|10D|tool panels|NOT STARTED|pending|—|
+|10C|W8–10 workspace|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|b68bed1e17b2883ef77ea98d29f818a9979d7513|
+|10D|W3,11,12,13 tool panels|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|see checkpoint log|
 |10E|export and batch|NOT STARTED|pending|—|
 |10F|supporting screens|NOT STARTED|pending|—|
 |10G|full review and evidence|NOT STARTED|pending|—|
 
 
-Next: 10D contextual tools, Presets and Edit Recipe. Standard checks plus R3 through R5.
+
+Next: 10E Product Studio, export, multi-size and Batch. R6 through R8 required.

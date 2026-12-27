@@ -312,6 +312,12 @@ export function BrushPanel({
           Masks · {masks.length}/{maxMasks}
         </strong>
       </div>
+      <h3>Create mask</h3>
+      {masks.length >= maxMasks && (
+        <p role="status">
+          Mask limit reached. Remove a mask to create another.
+        </p>
+      )}
       <div className="color-tabs mask-add">
         {(["Brush", "Linear", "Radial"] as const).map((kind) => (
           <button
@@ -344,6 +350,7 @@ export function BrushPanel({
       </div>
       {masks.length > 0 && (
         <>
+          <h3>Selected mask</h3>
           <select
             aria-label="Active mask"
             value={index}
@@ -555,13 +562,15 @@ export function BrushPanel({
           />{" "}
           Show mask
         </label>
-        <button
-          className="reset-link"
-          disabled={!mask.strokes.length && !gradient?.points.length}
-          onClick={clear}
-        >
-          Clear mask
-        </button>
+        {!range && (
+          <button
+            className="reset-link"
+            disabled={!mask.strokes.length && !gradient?.points.length}
+            onClick={clear}
+          >
+            Clear mask
+          </button>
+        )}
       </div>
       <h3>Local adjustments</h3>
       {localKeys.map((key) => {
