@@ -128,3 +128,61 @@ Development harness medians in ms after warmup. Native tone uses the preview cli
 | 6000 × 4000 | 14 | 20 | 29 | 109 | 332 | 847 | 997 | 1431 |
 
 At 24 MP, native tone and JPEG medians were 997 and 1431 ms against the previous 1018 and 1452 ms. The short series does not support a general speed claim.
+
+## Phase 09F.1 · Final remediation
+
+Same Windows 10.0.26300 host, Core i7-13700H, 14,760,665,088 bytes RAM, Node 24.16.0, Playwright headless Chrome 159.0.8154.113, local production preview. See [commands](../PHASE_09F_1_HANDOFF.md). Comparison column uses the retained 09F measurements above. Median of three measured runs after a warmup, milliseconds except where noted. Worker handler uses five after warmup. These are diagnostic samples without a pass threshold.
+
+| Production UI | 09F | 09F.1 | 09F.1 observed range |
+|---|---:|---:|---:|
+| Home JS transfer bytes | 144388 | 144651 | one script |
+| Home | 244.7 | 228.6 | 228.4–292.1 |
+| Import to first canvas draw | 802.3 | 783.8 | 751.9–797.5 |
+| Clarity 35, ten Exposure moves | 247.5 | 231.6 | 218.1–241.7 |
+| Interactive draws | 3 | 3 | 2–3 |
+| Last move to settled draw | 269.1 | 275.1 | 265.7–293.7 |
+| Blocking during interaction | 0 | 0 | 0 |
+| Idle canvas reads in five seconds | 0 | 0 | 0 |
+| Batch dialog first open | 214.6 | 189.0 | 186.3–198.9 |
+| Worker handler | 68.3 | 67.1 | 66.4–72.3 |
+
+The heavy settlement median moved up 6 ms, within the spread here. First cold import including warmup took 1,082.3 ms. The worker bundle remained 10,602 bytes (4,850 Node gzip) and median residual 0.4 ms. Vite raw / gzip kB for main JS went from 455.08 / 145.56 to 455.96 / 145.76, lazy Editor 117.39 / 37.11 to 118.64 / 37.54 and Batch 14.91 / 5.63 to 15.55 / 5.84. Target size remained 14.10 / 6.27.
+
+| Gesture | 09F draws | 09F.1 draws | Duration ms | Through hold | Release to observed settlement ms |
+|---|---:|---:|---:|---:|---:|
+| Slow | 8 | 8 | 1915 | 8 | 239 |
+| Normal | 7 | 11 | 1074 | 12 | 244 |
+| Rapid | 1 | 2 | 243 | 4 | 240 |
+| Continuous | 27 | 38 | 3701 | 40 | 239 |
+
+One gesture per speed in `check-feedback.mjs`. Continuous movement still paints intermediate results. The settled canvas after Exposure 1.6 and Contrast 18 matched reload. Gesture lengths and polling differ from the UI benchmark. No scheduler changes or general speedup claim.
+
+Without Clarity, median drag was 364.5 ms versus 354.1, settlement 89 ms versus 90, blocking 0 ms in all three measured runs. The development engine harness retained the existing resolution limits and four-run method.
+
+| Source | Neutral 1200 | Tone 720 | Color 720 | Detail 720 | Stack 720 | Stack 1200 | Native tone | JPEG tone |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1600 × 1200 | 14 | 21 | 36 | 132 | 383 | 988 | 87 | 135 |
+| 1920 × 1080 | 11 | 16 | 25 | 94 | 277 | 743 | 94 | 133 |
+| 4000 × 3000 | 16 | 22 | 32 | 126 | 368 | 995 | 499 | 716 |
+| 6000 × 4000 | 13 | 20 | 29 | 109 | 339 | 855 | 981 | 1384 |
+
+Native and JPEG medians at 24 MP moved from 997 and 1,431 ms to 981 and 1,384 ms. The 720 stack at this size rose from 332 to 339 ms. These samples do not establish a systematic rendering regression. JPEG and some transformations can still block the UI.
+
+### Storage operations
+
+`scripts/bench-recovery.mjs` compares the actual draft and save functions under Vite on a disposable Chrome origin, using the bundled icon and identical changes with and without a synthetic 33³ Float32 LUT. Each cell below is the median of 21 operations after three warmups. Edit and rename include draft creation, IndexedDB save, a draft-presence read and cleanup. Lookup times loading one staged changed draft and clearing the key. Cloning the input and React rendering are excluded. Run A measured parent first. Run B reversed order to investigate a larger initial light-save difference.
+
+| Median ms | 09F A | 09F.1 A | 09F B | 09F.1 B |
+|---|---:|---:|---:|---:|
+| Exposure save | 2.2 | 4.7 | 2.3 | 2.2 |
+| Rename | 2.0 | 2.7 | 1.9 | 2.0 |
+| Draft lookup | 0.2 | 0.2 | 0.2 | 0.2 |
+| Exposure save with LUT | 39.2 | 39.4 | 39.3 | 39.3 |
+| Rename with LUT | 38.4 | 38.2 | 37.7 | 38.8 |
+| Draft lookup with LUT | 71.5 | 72.6 | 71.6 | 71.7 |
+
+The first light-save increase did not repeat. Large draft decoding remains expensive in both versions, especially on reopen. The new edit comparison walks the stored structure, stops at a difference and avoids serializing an extra LUT. Metadata patches do not copy editing data into a new table. Removed and completed batch entries are pruned when leaving the queue. No browser-wide peak memory measurement was available. Large batches, very large LUTs and multiple abandoned drafts can still use significant memory or storage.
+
+### Local and hosted use
+
+The offline list contains 18 static files totaling 1,885,823 raw bytes, counting each once. This is an asset sum, not a network charge estimate. A one-off Vite production preview on loopback with request-counting middleware and fresh Chrome storage saw 27 server requests for 20 distinct paths on first load including cache preparation. Once Ready offline and controlled by the service worker, an immediate reload hit the server zero times. Importing the bundled landscape as a file, changing Exposure to 0.6, waiting for Saved locally and exporting a 252,226-byte JPEG also caused zero server requests. No unexpected origin or non-GET HTTP request was observed. The automated offline check independently tests update, disconnected usage and traffic restrictions. Initial downloads, version checks, app updates, cache eviction and returning from a different device can still use hosted bandwidth. No provider billing or production measurements were taken.

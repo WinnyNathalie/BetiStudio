@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-27
 
-Read the 09D, 09E and 09F audits below before the earlier milestone snapshots. Verified means implemented and exercised for the named evidence. Verified core or implemented means partial verification. Unavailable covers implemented paths outside the test environment. Deferred items have no new implementation in this cycle. Limits include confirmed edge cases and intentional boundaries. See [visual acceptance and triage](PHASE_09F_REGRESSION_QA.md).
+Read the 09D, 09E, 09F and 09F.1 audits below before the earlier milestone snapshots. Verified means implemented and exercised for the named evidence. Verified core or implemented means partial verification. Unavailable covers implemented paths outside the test environment. Deferred items have no new implementation in this cycle. Limits include confirmed edge cases and intentional boundaries. See [visual acceptance and triage](PHASE_09F_REGRESSION_QA.md).
 
 | Requirement ID | Feature Name | Phase | Status | Relevant Source Files | Automated Test Coverage | Known Limitations | Related Commit / Branch |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -124,3 +124,15 @@ These rows supersede earlier phase snapshots for the same IDs. Evidence refers t
 | REV-13 | Brand exports | Geometry and local date | Shared rendering | Verified | brand, product | Local fonts |
 | REV-14 | Rendering equivalence | Regression risk | Compare with 09B reference | Verified within 09C interpretation | parity, worker | Reference shares helper modules |
 | REV-15 | Initial bundle | Eager loading | Keep lazy boundaries, overlap editor load with open | Verified | offline, worker, bench-phase09c | First paint varies by host |
+
+## Phase 09F.1 audit
+
+This current assessment supersedes the older draft limitation in REV-04. IDs follow the [external findings and remediation report](reviews/PHASE_09F_1_FINAL_REMEDIATION.md). Tests are local to Chrome and Vitest. [Owner acceptance](UAT_CHECKLIST.md) is separate.
+
+| ID | Capability | Decision and evidence | Boundary |
+|---|---|---|---|
+| 09A-R03 / REV-04 | Recover across metadata changes | Verified. Edit lineage, guarded restore, separate copy for conflicts, explicit discard. recovery.test, recovery-metadata, tabs, migration, workspace | Original and profile storage required. No recovery sync |
+| 09F-R01 | Per-photo fields | Verified. Entry keys, explicit blank vs inherited fields, per-photo and confirmed bulk reset. batch-variants | Session ends with dialog or reload |
+| 09F-R02 | JPEG ownership | Verified. Independent decoded RGB references, negative title and size controls, partial ZIP and retry. batch-variants | Fixed local font, browser codec and layout |
+| 09E-R01–02 | Cleanup and text safety | Verified mitigations. visual, batch-variants | Manual inspection of reflections and batch legibility |
+| 09E-R03–05 | Centering, kit portability and type | Frame alignment and kit fallback verified. product, batch-variants | No object detection. Use workspace for assets. Poppins decision deferred |
