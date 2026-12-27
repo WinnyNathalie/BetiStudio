@@ -23,14 +23,11 @@ Last updated: 2026-12-27
 | Phase 08 Local AI & Handoff | `feature/phase-08-local-ai` | 0966cd5 | Complete | Local AI technical feasibility review (`docs/architecture/LOCAL_AI_FEASIBILITY.md`), zero-weight capability detector, synchronized architecture docs & `docs/FINAL_REVIEW_HANDOFF.md` |
 | Phase 09A Data Integrity | `fix/phase-09a-data-integrity` | `fb0132c` (09A.1) | Approved by independent review per owner | REV-01, REV-02, REV-03, REV-04, REV-11, REV-12 implemented and locally verified. See [handoff](PHASE_09A_HANDOFF.md). |
 | Phase 09B Rendering and Export | `fix/phase-09b-rendering-export` | `1902fb7` | Approved with minor finding per owner | REV-05, REV-06, REV-07, REV-09, REV-13. [Handoff](PHASE_09B_HANDOFF.md) |
-| Phase 09C Worker Performance | `perf/phase-09c-worker-optimization` | See branch head | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | REV-08, REV-14, REV-15 and 09B-R01. [Handoff](PHASE_09C_HANDOFF.md) |
+| Phase 09C Worker Performance | `perf/phase-09c-worker-optimization` | f940080 | Owner reported approval with minor observations | [Handoff](PHASE_09C_HANDOFF.md) |
+| Phase 09D Editing | `fix/phase-09d-editing-completion` | 0033714 | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft #6](https://github.com/WinnyNathalie/BetiStudio/pull/6) on #5. [Handoff](PHASE_09D_HANDOFF.md) |
+| Phase 09E Product | `fix/phase-09e-product-branding` | bb5963a | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft #7](https://github.com/WinnyNathalie/BetiStudio/pull/7) on #6. [Handoff](PHASE_09E_HANDOFF.md) |
+| Phase 09F Regression QA | `test/phase-09f-regression-qa` | 02263e4 plus documentation checkpoint | IMPLEMENTED — AWAITING INDEPENDENT REVIEW | [Draft on #7](https://github.com/WinnyNathalie/BetiStudio/pulls?q=is%3Apr+head%3Atest%2Fphase-09f-regression-qa) and [handoff](PHASE_09F_HANDOFF.md) |
 
 ## Review boundary
 
-Phase 09C is stacked on PR #4 at 1902fb7. Independent review is pending. 09A-R03 remains deferred. No merge, deployment or Phase 09D work.
-
-## Phase 09D
-Owner reported approval with minor observations for 09C at f940080. Phase 09D is IMPLEMENTED — AWAITING INDEPENDENT REVIEW. See [checkpoint](PHASE_09D_HANDOFF.md).
-
-## Phase 09E
-PR #6 at 0033714 is the base. Phase 09E is IMPLEMENTED — AWAITING INDEPENDENT REVIEW. See [checkpoint](PHASE_09E_HANDOFF.md).
+[Integrated results](PHASE_09F_REGRESSION_QA.md) cover workflows A through G, including follow-up on 09E-R01 through R05. Owner review and external review are next. No merge, deployment, release or Phase 10.

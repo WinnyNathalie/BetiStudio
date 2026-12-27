@@ -79,3 +79,52 @@ Decimal kB. The sum excludes the separately generated service worker. Resource T
 Batch first open from DOM click to open dialog at default Playwright viewport took 54.4 / 54.6 ms immediately before splitting (worker-only build, not a historical 09B measurement) and 214.9 / 217.9 ms afterward. One warmup, three new contexts. This cold-open cost is the tradeoff for deferring that path.
 
 A local benchmark-only wrapper around the generated worker timed a 720 × 540 constant RGBA input with exposure +0.45, contrast +18 and clarity +35. One cold run then five timed transfers. Median / maximum handler 66.5 / 71.7 ms. Remaining round trip 0.4 / 0.6 ms warm and 17.3 ms cold. This residual includes dispatch, scheduling and a second timing message. It does not isolate transport alone. All instrumentation lives in test scripts. No app telemetry.
+
+## Phase 09F regression on the integrated build
+
+Windows 10.0.26300, i7-13700H, 14760665088 bytes RAM, Chrome 159.0.8154.113. [Commands](../PHASE_09F_HANDOFF.md). Same 09C harness and sample, one warmup then three measurements. Below are medians, with the 09F maximum in the last column. Times in ms. The owner's independent 09B → 09C measurements (798 → 396 drag, 183 → 0 blocking, 359 → 596 first display) are a separate dataset.
+
+| Metric | 09C | 09F | 09F max |
+|---|---:|---:|---:|
+| Entry JS, Vite kB | 448.64 | 455.08 | — |
+| Vite gzip kB | 143.44 | 145.56 | — |
+| Home JS transfer bytes, one request | 142295 | 144388 | — |
+| Home | 227.3 | 244.7 | 252.3 |
+| Import through first canvas draw | 786.3 | 802.3 | 812.3 |
+| Clarity 35, ten Exposure moves | 271.5 | 247.5 | 287.5 |
+| Interactive draws | 1 | 3 | 3 |
+| Last move to settled draw | 265.4 | 269.1 | 283.6 |
+| Blocking during interaction | 0 | 0 | 0 |
+| Idle canvas reads in five seconds | 0 | 0 | 0 |
+| Batch first open | 214.9 | 214.6 | 220 |
+| Worker handler | 66.5 | 68.3 | 70.6 |
+
+Explicit open starts the editor module in parallel with photo preparation. Initialization still needs module evaluation, decoding, local storage, geometry and first draw. No startup speedup is established. Editor stays lazy at 117.39 kB / 37.11 gzip. Batch is 14.91 / 5.63, targetSize 14.10 / 6.27. Worker is 10602 bytes raw, 4850 Node gzip. Warm worker residual median 0.5 ms. Production worker reply, missing API, blocked construction and runtime failure all passed. No pool or quality change.
+
+Without Clarity, median drag 354.1 ms, settling 90 ms, blocking 0 ms. One of three light runs had a 783.2 ms settlement and 18 ms blocking in one task. Treat this tail as an observation to monitor. These samples cannot establish a guarantee across devices.
+
+### Continuous feedback
+
+The earlier effect invalidated every pending draw on input. The first feedback run at bb5963a failed after zero intermediate paints in a 3641 ms continuous drag. The fix lets a sample finish and coalesces subsequent values. Final render still invalidates outstanding interactive work.
+
+| Gesture | Before draws | After draws | After duration ms | Total through hold | Release to observed settle ms |
+|---|---:|---:|---:|---:|---:|
+| Slow | 7 | 8 | 2041 | 8 | 428 |
+| Normal | 3 | 7 | 1161 | 8 | 421 |
+| Rapid | 0 | 1 | 377 | 3 | 462 |
+| Continuous | 0 | 27 | 4696 | 29 | 428 |
+
+Single gestures with fixed input counts, distinct durations and automation overhead. Hold includes 500 ms after an interactive frame is available. Release here uses polling, unlike the instrumented draw timestamps in the first table. No extra draws over 700 ms after each settle. After consecutive edits (Exposure 1.6, Contrast 18) the settled canvas encoded identically on reload. Short gestures can still finish before a preview returns.
+
+### Engine regression
+
+Development harness medians in ms after warmup. Native tone uses the preview client, JPEG includes direct rendering and browser encoding. The latter can still occupy the main thread. Peak process memory and physical device responsiveness were unavailable.
+
+| Source | Neutral 1200 | Tone 720 | Color 720 | Detail 720 | Stack 720 | Stack 1200 | Native tone | JPEG tone |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1600 × 1200 | 15 | 22 | 38 | 130 | 372 | 984 | 86 | 140 |
+| 1920 × 1080 | 14 | 17 | 26 | 96 | 280 | 743 | 93 | 131 |
+| 4000 × 3000 | 16 | 22 | 32 | 124 | 375 | 994 | 502 | 729 |
+| 6000 × 4000 | 14 | 20 | 29 | 109 | 332 | 847 | 997 | 1431 |
+
+At 24 MP, native tone and JPEG medians were 997 and 1431 ms against the previous 1018 and 1452 ms. The short series does not support a general speed claim.

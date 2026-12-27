@@ -28,3 +28,9 @@ Editor previews transfer the geometry readback to a per-editor worker for active
 Phase 09D applies optional custom master and channel points after legacy adjustment processing and before denoise. The ordered local mask pass derives range coverage from the current layer input. Sampling reads the clean frame. Spot coordinates are relative to transformed output. Additional mask and point fields pass through editCodec with strict bounds.
 
 Phase 09E shares cleanPhoto and renderProductTemplate between Studio and Batch. The photo is uniformly contained after editing. Optional cleanup precedes composition. Text uses local measured fonts, rotated bounds and percentage positions. Clean Detail skips both generated text and watermark including logo and date. Guides are preview-only. Optional template fields, cleanup, kit ID, lock state and watermark weight are validated through the existing workspace resource path.
+
+## Phase 09F scheduling and visual checks
+
+On explicit open, start loading the deferred editor while preparing the photo. Home alone does not request the editor chunk. During a pointer transaction, sample the latest edit at animation-frame start and let that sample finish. If a newer value arrived during work, schedule a single follow-up. An unchanged held input schedules no further jobs. Release invalidates the interactive effect and submits the settled edit. Cleanup prevents obsolete draws and cancels outstanding client work. Thumbnail generation waits until interaction ends. Export still reads the edit directly.
+
+Product Studio collects bounds after safe-area fitting. A preview-only callback reports possible intersection of visible text rectangles and nominal text below 10 px on the preview canvas. Rotation can produce conservative warnings. This advisory leaves layout, encoding and saved data untouched.
