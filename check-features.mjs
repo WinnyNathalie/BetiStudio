@@ -43,10 +43,12 @@ try {
       await button("Settings").click();
       const settingsDialog = page.getByRole("dialog", { name: "Settings" });
       await expect(settingsDialog).toBeVisible();
+      await button("Editor and export").click();
       await settingsDialog.getByRole("button", { name: "Studio dark" }).click();
       await expect(
         settingsDialog.getByRole("button", { name: "Studio dark" }),
       ).toHaveAttribute("aria-pressed", "true");
+      await button("Backup and restore").click();
       const presetDownload = page.waitForEvent("download");
       await settingsDialog
         .getByRole("button", { name: "Export presets" })

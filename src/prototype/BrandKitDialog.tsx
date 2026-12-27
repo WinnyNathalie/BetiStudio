@@ -146,7 +146,7 @@ export function BrandKitDialog({
   return (
     <dialog
       ref={dialog}
-      className="looks-dialog brand-dialog"
+      className="looks-dialog brand-dialog kit-workspace"
       aria-label="Brand Kit"
       onCancel={onClose}
       onClick={(e) => {
@@ -166,6 +166,7 @@ export function BrandKitDialog({
             Configure reusable brand kits, watermarks, and color palettes for
             exports. Originals and project edits stay untouched.
           </p>
+          <h3>Kit and identity</h3>
           <div className="org-toolbar" aria-label="Brand Kit profiles">
             <select
               aria-label="Active Brand Kit"
@@ -253,6 +254,7 @@ export function BrandKitDialog({
               </button>
             )}
           </div>
+          <h3>Typography and colors</h3>
           <label>
             Watermark weight
             <select
@@ -265,7 +267,7 @@ export function BrandKitDialog({
               }
             >
               {[500, 600, 700].map((n) => (
-                <option key={n}>{n}</option>
+                <option key={n} value={n}>{n === 500 ? "Medium" : n === 600 ? "Semibold" : "Bold"} ({n})</option>
               ))}
             </select>
           </label>
@@ -396,6 +398,7 @@ export function BrandKitDialog({
               </button>
             </div>
           </details>
+          <h3>Text and logo</h3>
           <label>
             Signature or studio text
             <input
@@ -447,6 +450,7 @@ export function BrandKitDialog({
               }}
             />
           </div>
+          <h3>Placement and scale</h3>
           <label>
             Placement &amp; stamp style
             <select
@@ -528,6 +532,7 @@ export function BrandKitDialog({
               }}
             />
           </label>
+          <h3>Date and export defaults</h3>
           <label className="brand-check">
             <input
               type="checkbox"
@@ -577,6 +582,8 @@ export function BrandKitDialog({
           {message && <p role="status">{message}</p>}
         </section>
         <section>
+          <h3>Watermark preview</h3>
+          {config.logoDataUrl && !logoImage && <p>Logo unavailable or loading. If it stays blank, replace the logo before exporting.</p>}
           <canvas
             ref={previewCanvas}
             title="Click preview to sample a palette color"

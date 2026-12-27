@@ -40,3 +40,7 @@ Standard gates and node check-NAME.mjs for shell advanced recipes color offline 
 ## E
 
 Standard commands and node check-NAME.mjs for shell profiles batch batch-variants product brand visual workspace rendering workflows stability features backup passed. E2 repeated them plus brush and color, 15/15 passed. ZIP cancellation and retry yielded exactly one download. Negative controls detected wrong name and dimensions (8105 and 10194 pixels). Five Cover exports, ten Detail archive entries and two clean individual JPEGs passed. E2/ covers the Download button and whole dialog at seven viewport sizes including 853 × 480, plus multi-size and mobile rail.
+
+## F
+
+Standard gates and 19/19 browser scripts passed twice. Ran node check-NAME.mjs for shell editor workflows features stability offline recovery-metadata tabs storage migration integrity backup trash-history workspace brand product visual batch-variants recipes. F2 adds denied persistence, unavailable estimate, nested help reachability. Font weights 500, 600, 700 each survived close and reopen. F2/ includes narrow Settings, Help, backup and kit captures.

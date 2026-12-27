@@ -559,3 +559,88 @@
 .delivery-options p {
   overflow-wrap: anywhere;
 }
+
+#root dialog.settings-dialog:not(.help-dialog)[open] {
+  width: min(850px, 96vw);
+  height: min(710px, 94dvh);
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.settings-dialog > header {
+  grid-column: 1/-1;
+}
+.settings-dialog > nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.settings-dialog > nav button {
+  min-height: var(--target);
+  text-align: left;
+}
+.settings-dialog .settings-body {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.settings-dialog .settings-card {
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.settings-dialog h4 {
+  margin: 16px 0 4px;
+}
+.settings-dialog .settings-body > :is([role="status"], [role="alert"]) {
+  position: sticky;
+  bottom: 0;
+  padding: 12px;
+  background: var(--studio-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 25dvh;
+  flex: none;
+}
+.kit-workspace h3 {
+  font-size: 0.9375rem;
+  margin: 18px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.kit-workspace .look-columns section:last-child h3 {
+  margin-top: 0;
+  border: 0;
+}
+.kit-workspace canvas.look-preview {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
+  max-height: 47dvh;
+  object-fit: contain;
+}
+@media (max-width: 670px) {
+  #root dialog.settings-dialog:not(.help-dialog)[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .settings-dialog > nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 6px 10px;
+    border: 0;
+  }
+  .settings-dialog > nav button {
+    font-size: 0.8125rem;
+    padding-inline: 6px;
+    text-align: center;
+  }
+  .settings-dialog .settings-body {
+    padding: 8px;
+  }
+}

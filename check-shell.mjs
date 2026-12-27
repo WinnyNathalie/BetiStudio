@@ -224,10 +224,54 @@ try {
     await click("Projects");
     await expect(page.locator("article.project-card")).toHaveCount(2);
     await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "storage", {
+        configurable: true,
+        value: {
+          estimate: async () => {
+            throw new Error("unavailable");
+          },
+          persisted: async () => false,
+          persist: async () => false,
+        },
+      });
+    });
     await click("Settings");
+    await expect(
+      page.getByText(/Storage usage estimate unavailable/),
+    ).toBeVisible();
+    await click("Keep storage persistent");
+    await expect(page.getByText(/Browser kept standard/)).toBeVisible();
+    await expect(button("Storage")).toHaveAttribute("aria-pressed", "true");
+    await snap("storage");
+    await click("Backup and restore");
+    await snap("backups");
+    await click("Shortcuts");
+    await click("Open shortcuts");
+    await page.getByRole("dialog", { name: "Help and shortcuts" }).waitFor();
+    await page
+      .locator(".help-dialog .settings-card")
+      .last()
+      .scrollIntoViewIfNeeded();
+    await expect(
+      page.locator(".help-dialog .settings-card").last(),
+    ).toBeInViewport();
+    await snap("help");
+    await page.keyboard.press("Escape");
+    await expect(button("Open shortcuts")).toBeFocused();
     await page.locator("dialog[open]").waitFor();
     await page.keyboard.press("Escape");
     await expect(button("Settings")).toBeFocused();
+    for (const weight of ["500", "600", "700"]) {
+      await click("Brand Kit");
+      await page.getByLabel("Watermark weight").selectOption(weight);
+      if (weight === "600") await snap("brand");
+      await click("Save Brand Kit");
+      await click("Close Brand Kit");
+      await click("Brand Kit");
+      await expect(page.getByLabel("Watermark weight")).toHaveValue(weight);
+      await click("Close Brand Kit");
+    }
   }
   console.log("Shell checks passed");
 } finally {

@@ -139,7 +139,7 @@ function HomeView({
   dropFiles,
 }: LibraryProps) {
   const [batch, setBatch] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<"Storage" | "Backup and restore">();
   const [brandOpen, setBrandOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -426,7 +426,7 @@ function HomeView({
         Brand Kit
       </button>
       {mobile && (
-        <button className="nav-item" onClick={() => setSettingsOpen(true)}>
+        <button className="nav-item" onClick={() => setSettingsOpen("Storage")}>
           <Settings2 size={17} aria-hidden="true" />
           Settings
         </button>
@@ -542,8 +542,9 @@ function HomeView({
       )}
       {settingsOpen && (
         <SettingsDialog
+          initialCategory={settingsOpen}
           projectCount={items.length}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsOpen(undefined)}
           onChangePrefs={(next) => setPrefsState(next)}
           onWorkspaceChanged={refresh}
         />
@@ -560,7 +561,7 @@ function HomeView({
         </div>
         <div className="sidebar-bottom">
           <div className="side-divider" />
-          <button className="nav-item" onClick={() => setSettingsOpen(true)}>
+          <button className="nav-item" onClick={() => setSettingsOpen("Storage")}>
             <Settings2 size={17} aria-hidden="true" />
             Settings
           </button>
@@ -606,7 +607,7 @@ function HomeView({
                 <button
                   type="button"
                   className="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => setSettingsOpen("Backup and restore")}
                 >
                   Open backup
                 </button>
