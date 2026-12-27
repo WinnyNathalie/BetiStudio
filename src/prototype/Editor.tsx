@@ -330,6 +330,25 @@ export function Editor({
       );
   };
   const retouchMemory = useRef({ pick, source });
+  // Spots are sampled in the transformed output, not the viewport. A change
+  // of geometry invalidates a pending source even while Retouch is hidden.
+  useLayoutEffect(() => {
+    retouchMemory.current.source = null;
+    setSource(null);
+  }, [
+    edit.ratio,
+    edit.rotation,
+    edit.flipX,
+    edit.flipY,
+    edit.frame.x,
+    edit.frame.y,
+    edit.frame.width,
+    edit.frame.height,
+    edit.frame.angle,
+    edit.perspective?.vertical,
+    edit.perspective?.horizontal,
+    edit.perspective?.distortion,
+  ]);
   function chooseTool(next: Tool) {
     if (next !== tool) {
       pickRequest.current++;
@@ -1149,7 +1168,11 @@ export function Editor({
     Light:
       modeModified["Tone Curve"] ||
       fields.Light.some((k) => edit.adjustments[k] !== 0),
-    Color: Object.values(modeModified).some(Boolean),
+    Color:
+      modeModified.Basic ||
+      modeModified.HSL ||
+      modeModified.Grading ||
+      modeModified.Effects,
     Crop:
       edit.ratio !== "original" ||
       edit.rotation !== 0 ||
@@ -1942,6 +1965,9 @@ export function Editor({
                     onClick={() => setMode("Tone Curve")}
                   >
                     Tone Curve
+                    {modeModified["Tone Curve"] && (
+                      <i className="edit-dot" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               )}
