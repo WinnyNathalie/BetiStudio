@@ -1,7 +1,14 @@
+import { computeColorRangeMask, computeLumaRangeMask } from "./rangeMasks";
+import { buildCustomCurveLut, type CurvePoint } from "./customCurve";
+import type { Channel } from "./color";
 import { type Mask, masksOf, applyMask, rasterMask } from "./mask";
 import { applyDetail } from "./detail";
 import { finishPixels, gradingTable } from "./finishing";
 import { colorTransform, flatColor, type Advanced } from "./color";
+import { applyCubeLut, type CubeLut } from "./lut";
+import { applyNoiseReduction, type DenoiseConfig } from "./noiseReduction";
+import { applyPerspectivePixels, type PerspectiveConfig } from "./perspective";
+import { applyRetouchSpots, type RetouchSpot } from "./retouch";
 export type BasicAdjustments = {
   exposure: number;
   brightness: number;
@@ -33,6 +40,7 @@ export const basicNeutral: BasicAdjustments = {
 export type Adjustments = BasicAdjustments & Advanced;
 export const neutral: Adjustments = { ...basicNeutral, ...flatColor };
 export type Edit = {
+  curves?: Partial<Record<Channel, CurvePoint[]>>;
   mask?: Mask;
   masks?: Mask[];
   adjustments: Adjustments;
@@ -41,6 +49,10 @@ export type Edit = {
   rotation: number;
   flipX: boolean;
   flipY: boolean;
+  denoise?: DenoiseConfig;
+  perspective?: PerspectiveConfig;
+  retouch?: RetouchSpot[];
+  lut?: { lut: CubeLut; intensity: number; enabled: boolean };
 };
 export const initialEdit = (): Edit => ({
   adjustments: { ...neutral },
@@ -67,63 +79,110 @@ export function cropDimensions(width: number, height: number, ratio: string) {
     h = w / r;
   return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h };
 }
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const clamp = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 const linear = (v: number) =>
   v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const srgb = (v: number) =>
   v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+
+const SRGB_TO_LINEAR = new Float32Array(256);
+for (let i = 0; i < 256; i++) SRGB_TO_LINEAR[i] = linear(i / 255);
+
+const SRGB_LUT_MAX = 8192;
+const LINEAR_TO_SRGB_U8 = new Uint8Array(SRGB_LUT_MAX + 1);
+for (let i = 0; i <= SRGB_LUT_MAX; i++) {
+  LINEAR_TO_SRGB_U8[i] = Math.round(clamp(srgb(i / SRGB_LUT_MAX)) * 255);
+}
+
+function toSrgbByte(v: number): number {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  if (v <= 0.0031308) return (12.92 * v * 255 + 0.5) | 0;
+  return LINEAR_TO_SRGB_U8[(v * SRGB_LUT_MAX + 0.5) | 0];
+}
+
 export function adjustPixels(
   data: Uint8ClampedArray,
   a: Adjustments,
   width = data.length / 4,
 ) {
   if (Object.values(a).every((v) => v === 0)) return;
+  const contrast = 1 + a.contrast / 100;
   const transform = colorTransform(a);
   const grade = gradingTable(a);
+  const exposure = Math.pow(2, a.exposure);
+  const brightTerm = (a.brightness / 100) * 0.18;
+  const shadowK = (a.shadows / 100) * 0.35;
+  const highK = (a.highlights / 100) * 0.35;
+  const whiteK = (a.whites / 100) * 0.25;
+  const blackK = (a.blacks / 100) * 0.2;
+  const hasTone = shadowK !== 0 || highK !== 0 || whiteK !== 0 || blackK !== 0;
+  const tempR = 1 + a.temperature / 300 + a.tint / 600;
+  const tempB = 1 - a.temperature / 300 + a.tint / 600;
+  const tempG = 1 - a.tint / 300;
+  const satBase = 1 + a.saturation / 100;
+  const vibK = (a.vibrance / 100) * 0.75;
+  const hasSat = a.saturation !== 0 || a.vibrance !== 0;
+
   for (let i = 0; i < data.length; i += 4) {
-    let r = linear(data[i] / 255),
-      g = linear(data[i + 1] / 255),
-      b = linear(data[i + 2] / 255);
-    const exposure = Math.pow(2, a.exposure);
-    r *= exposure;
-    g *= exposure;
-    b *= exposure;
-    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const tone =
-      (a.brightness / 100) * 0.18 +
-      (a.shadows / 100) * Math.pow(1 - clamp(lum), 2) * 0.35 +
-      (a.highlights / 100) * Math.pow(clamp(lum), 2) * 0.35 +
-      (a.whites / 100) * Math.pow(clamp(lum), 4) * 0.25 +
-      (a.blacks / 100) * Math.pow(1 - clamp(lum), 4) * 0.2;
-    const contrast = 1 + a.contrast / 100;
+    let r = SRGB_TO_LINEAR[data[i]] * exposure;
+    let g = SRGB_TO_LINEAR[data[i + 1]] * exposure;
+    let b = SRGB_TO_LINEAR[data[i + 2]] * exposure;
+
+    let tone = brightTerm;
+    if (hasTone) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const cl = lum <= 0 ? 0 : lum >= 1 ? 1 : lum;
+      const inv = 1 - cl;
+      const cl2 = cl * cl;
+      const inv2 = inv * inv;
+      tone +=
+        shadowK * inv2 +
+        highK * cl2 +
+        whiteK * (cl2 * cl2) +
+        blackK * (inv2 * inv2);
+    }
+
     r = (r + tone - 0.18) * contrast + 0.18;
     g = (g + tone - 0.18) * contrast + 0.18;
     b = (b + tone - 0.18) * contrast + 0.18;
-    r *= 1 + a.temperature / 300 + a.tint / 600;
-    b *= 1 - a.temperature / 300 + a.tint / 600;
-    g *= 1 - a.tint / 300;
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const max = Math.max(r, g, b),
-      min = Math.min(r, g, b);
-    const chroma = max - min;
-    const sat = Math.max(
-      0,
-      1 + a.saturation / 100 + (a.vibrance / 100) * (1 - clamp(chroma)) * 0.75,
-    );
-    r = lum + (r - lum) * sat;
-    g = lum + (g - lum) * sat;
-    b = lum + (b - lum) * sat;
-    data[i] = Math.round(clamp(srgb(Math.max(0, r))) * 255);
-    data[i + 1] = Math.round(clamp(srgb(Math.max(0, g))) * 255);
-    data[i + 2] = Math.round(clamp(srgb(Math.max(0, b))) * 255);
-    transform?.(data, i);
+
+    r *= tempR;
+    b *= tempB;
+    g *= tempG;
+
+    if (hasSat) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const max = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const min = r < g ? (r < b ? r : b) : g < b ? g : b;
+      const chroma = max - min;
+      const clChroma = chroma <= 0 ? 0 : chroma >= 1 ? 1 : chroma;
+      const sat = satBase + vibK * (1 - clChroma);
+      if (sat <= 0) {
+        r = lum;
+        g = lum;
+        b = lum;
+      } else {
+        r = lum + (r - lum) * sat;
+        g = lum + (g - lum) * sat;
+        b = lum + (b - lum) * sat;
+      }
+    }
+
+    data[i] = toSrgbByte(r);
+    data[i + 1] = toSrgbByte(g);
+    data[i + 2] = toSrgbByte(b);
+
+    if (transform) transform(data, i);
     if (grade) {
       const offset =
         3 *
         Math.round(
           data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722,
         );
-      for (let c = 0; c < 3; c++) data[i + c] += grade[offset + c];
+      data[i] += grade[offset];
+      data[i + 1] += grade[offset + 1];
+      data[i + 2] += grade[offset + 2];
     }
   }
   applyDetail(data, width, a);
@@ -192,7 +251,66 @@ export function outputSize(
     height: Math.max(1, Math.round(rect.height * scale)),
   };
 }
-export function render(
+export function validCanvasSize(
+  size: { width: number; height: number } | null,
+) {
+  if (!size) return false;
+  const { width, height } = size;
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    Math.min(width, height) >= 1 &&
+    Math.max(width, height) <= 10000 &&
+    width * height <= 24000000
+  );
+}
+
+export type PixelPlan = Partial<
+  Pick<
+    Edit,
+    "curves" | "adjustments" | "perspective" | "retouch" | "denoise" | "lut"
+  >
+>;
+
+function pixelPlan(edit: Edit): PixelPlan {
+  const plan: PixelPlan = {};
+  const { perspective, retouch, adjustments, denoise, lut } = edit;
+  if (
+    perspective &&
+    (perspective.vertical || perspective.horizontal || perspective.distortion)
+  )
+    plan.perspective = perspective;
+  if (edit.curves && Object.keys(edit.curves).length) plan.curves = edit.curves;
+  if (retouch?.length) plan.retouch = retouch;
+  if (Object.values(adjustments).some(Boolean)) plan.adjustments = adjustments;
+  if (denoise && (denoise.luminance > 0 || denoise.color > 0))
+    plan.denoise = denoise;
+  if (lut?.enabled && lut.intensity > 0) plan.lut = lut;
+  return plan;
+}
+
+export function applyPixelPlan(
+  data: Uint8ClampedArray,
+  width: number,
+  plan: PixelPlan,
+) {
+  if (plan.perspective) applyPerspectivePixels(data, width, plan.perspective);
+  if (plan.retouch) applyRetouchSpots(data, width, plan.retouch);
+  if (plan.adjustments) adjustPixels(data, plan.adjustments, width);
+  if (plan.curves) {
+    const maps = (
+      ["curve", "redCurve", "greenCurve", "blueCurve"] as const
+    ).map((key) => buildCustomCurveLut(plan.curves?.[key] ?? []));
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i + 3])
+        for (let c = 0; c < 3; c++)
+          data[i + c] = maps[c + 1][maps[0][data[i + c]]];
+  }
+  if (plan.denoise) applyNoiseReduction(data, width, plan.denoise);
+  if (plan.lut) applyCubeLut(data, plan.lut.lut, plan.lut.intensity);
+}
+
+function prepareRender(
   image: ImageBitmap,
   edit: Edit,
   maxSide: number,
@@ -201,10 +319,10 @@ export function render(
   inspect?: (pixels: Uint8ClampedArray) => void,
   preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
   selected = -1,
-): HTMLCanvasElement {
+) {
   const crop = geometry(image, edit);
   const { width, height } = outputSize(crop, maxSide, upscale);
-  if (width * height > 24000000 || Math.max(width, height) > 10000)
+  if (!validCanvasSize({ width, height }))
     throw Error("Choose a smaller size (24 MP and 10,000 px maximum).");
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -222,32 +340,124 @@ export function render(
   const masks = original ? [] : masksOf(edit);
   preview?.(matrix);
   ctx.resetTransform();
-  const adjusted = !original && Object.values(edit.adjustments).some(Boolean);
-  if (adjusted || inspect || masks.length) {
-    const pixels = ctx.getImageData(0, 0, width, height);
-    if (adjusted || masks.length) {
-      if (adjusted) adjustPixels(pixels.data, edit.adjustments, width);
+  const plan = original ? {} : pixelPlan(edit);
+  const process = Object.keys(plan).length > 0;
+  const write = process || masks.length > 0;
+  const read = () => ctx.getImageData(0, 0, width, height);
+  const finish = (pixels?: ImageData) => {
+    if (!pixels) return canvas;
+    if (write) {
       let scratch: HTMLCanvasElement | undefined;
       for (const [index, mask] of masks.entries()) {
         if (
           mask.hidden ||
-          (!mask.strokes.length && !mask.gradient?.points.length)
+          (!mask.range && !mask.strokes.length && !mask.gradient?.points.length)
         )
           continue;
         const layer = rasterMask(mask, matrix, width, height, scratch);
-        applyMask(
-          pixels.data,
-          layer.getContext("2d")!.getImageData(0, 0, width, height).data,
-          mask,
-        );
+        const layerCtx = layer.getContext("2d")!;
+        const coverage = layerCtx.getImageData(0, 0, width, height);
+        const range = mask.range;
+        if (range || mask.inverted) {
+          const alpha =
+            range &&
+            (range.kind === "Color"
+              ? computeColorRangeMask(pixels.data, {
+                  samples: [range],
+                  ...range,
+                  invert: false,
+                })
+              : computeLumaRangeMask(pixels.data, { ...range, invert: false }));
+          for (let i = 0; i < coverage.data.length; i += 4) {
+            const weight = alpha ? alpha[i / 4] : coverage.data[i + 3];
+            coverage.data[i] = 255;
+            coverage.data[i + 1] = 57;
+            coverage.data[i + 2] = 97;
+            coverage.data[i + 3] = mask.inverted ? 255 - weight : weight;
+          }
+          if (index === selected && preview)
+            layerCtx.putImageData(coverage, 0, 0);
+        }
+        applyMask(pixels.data, coverage.data, mask);
         if (index === selected && preview) {
           preview(matrix, layer);
           scratch = undefined;
         } else scratch = layer;
       }
+      if (scratch) scratch.width = 0;
       ctx.putImageData(pixels, 0, 0);
     }
     inspect?.(pixels.data);
+    return canvas;
+  };
+  return {
+    canvas,
+    read,
+    plan,
+    process,
+    finish,
+    needsPixels: write || Boolean(inspect),
+  };
+}
+
+export function render(
+  image: ImageBitmap,
+  edit: Edit,
+  maxSide: number,
+  original = false,
+  upscale = false,
+  inspect?: (pixels: Uint8ClampedArray) => void,
+  preview?: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
+  selected = -1,
+): HTMLCanvasElement {
+  const frame = prepareRender(
+    image,
+    edit,
+    maxSide,
+    original,
+    upscale,
+    inspect,
+    preview,
+    selected,
+  );
+  const pixels = frame.needsPixels ? frame.read() : undefined;
+  if (pixels && frame.process)
+    applyPixelPlan(pixels.data, frame.canvas.width, frame.plan);
+  return frame.finish(pixels);
+}
+
+export async function renderPreview(
+  client: ReturnType<typeof import("./renderClient").createRenderClient>,
+  image: ImageBitmap,
+  edit: Edit,
+  maxSide: number,
+  original: boolean,
+  inspect: (pixels: Uint8ClampedArray) => void,
+  preview: (matrix: DOMMatrix, overlay?: HTMLCanvasElement) => void,
+  selected: number,
+) {
+  client.cancel();
+  const frame = prepareRender(
+    image,
+    edit,
+    maxSide,
+    original,
+    false,
+    inspect,
+    preview,
+    selected,
+  );
+  const pixels = frame.read();
+  if (!frame.process) return frame.finish(pixels);
+  const data = await client.run(
+    pixels.data,
+    pixels.width,
+    frame.plan,
+    () => frame.read().data,
+  );
+  if (!data) {
+    frame.canvas.width = 0;
+    return null;
   }
-  return canvas;
+  return frame.finish(new ImageData(data, frame.canvas.width));
 }

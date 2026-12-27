@@ -12,6 +12,20 @@ Use Crop to select a ratio or Free. Reduce the frame to reveal position controls
 
 Run `node check-editor.mjs` with Google Chrome installed for the browser smoke test. It uses the bundled sample and an isolated local server.
 
+## Local use without hosted traffic
+
+For a private local build, use Node 24 and npm. From the repository root in Windows PowerShell, run the following commands on first setup or after a dependency change.
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open [BetiStudio locally](http://127.0.0.1:4173/) on this computer. Keep the terminal open. For later sessions with the same build, run just the preview command. Rebuild after source changes. No hosting account or paid API is needed. Installing packages initially can use an internet connection. Use the same browser profile, address and port. If moving from a hosted address, export a workspace there first, then restore a copy here. The two sites have separate storage.
+
+On a hosted build, the initial load and updates use bandwidth. Wait for **Ready offline** before disconnecting. The service worker caches app files locally while retained. Photos, project saves, batch processing and exports run on the device. Avoid clearing site data. Keep backups separate from the browser.
+
 ## Batch edit
 
 1. Choose **Batch edit** on Home or Projects. Add multiple JPEG, PNG or WebP files, select saved projects, or mix both.

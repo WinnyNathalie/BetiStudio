@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { save, storageError, type Session } from "../projects";
+import { randomId, save, storageError, type Session } from "../projects";
+import { clearRecoveryDraft, saveRecoveryDraft } from "../recovery";
 import type { Edit } from "../engine";
 
 export function useAutosave(session: Session) {
+  const [sessionId] = useState(randomId);
   const latest = useRef(session.project);
+  const persistedName = useRef(session.project.name);
   const pending = useRef<Promise<boolean> | null>(null);
   const dirty = useRef(!session.project.revision);
   const [status, setStatus] = useState(
@@ -33,13 +36,20 @@ export function useAutosave(session: Session) {
         while (dirty.current) {
           const snapshot = latest.current;
           const saved = await save(session, snapshot);
+          persistedName.current = saved.name;
           dirty.current = snapshot !== latest.current;
           latest.current = dirty.current
-            ? { ...latest.current, revision: saved.revision }
+            ? {
+                ...latest.current,
+                revision: saved.revision,
+                editRevision: saved.editRevision,
+              }
             : saved;
+          if (dirty.current) writeDraft();
         }
         const anchor = "#project=" + session.project.id;
         if (location.hash !== anchor) history.replaceState(null, "", anchor);
+        clearRecoveryDraft(session.project.id, sessionId);
         setStatus("Saved locally");
         setError("");
         return true;
@@ -55,9 +65,25 @@ export function useAutosave(session: Session) {
     return pending.current;
   }
   function change(patch: { edit?: Edit; name?: string; thumbnail?: string }) {
+    // A thumbnail-only refresh after a successful save has no recoverable
+    // changes. A reload during its transaction must not resurrect an old edit.
+    const needsDraft = dirty.current || patch.edit !== undefined || patch.name !== undefined;
     latest.current = { ...latest.current, ...patch };
     dirty.current = true;
+    if (needsDraft) writeDraft();
     void flush();
+  }
+  function writeDraft() {
+    saveRecoveryDraft({
+      sessionId,
+      generation: latest.current.generation,
+      projectId: latest.current.id,
+      name: latest.current.name,
+      baseName: persistedName.current,
+      revision: latest.current.revision,
+      updatedAt: Date.now(),
+      edit: latest.current.edit,
+    });
   }
   async function leave(action: () => void) {
     if (
@@ -72,6 +98,11 @@ export function useAutosave(session: Session) {
     change,
     flush,
     leave,
+    async projectForHistory() {
+      if (!(await flush()))
+        throw Error("Save the project before adding history.");
+      return latest.current;
+    },
     name: () => latest.current.name,
   };
 }

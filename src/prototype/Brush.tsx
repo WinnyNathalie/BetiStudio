@@ -54,7 +54,7 @@ export function useBrush(
   }
   function add(kind: "Brush" | Gradient["kind"]) {
     if (masks.length >= maxMasks) return;
-    const next: Mask = { ...emptyMask };
+    const next: Mask = { ...emptyMask, id: crypto.randomUUID() };
     if (kind !== "Brush")
       next.gradient = { kind, feather: 100, points: [], invert: false };
     commit(withMasks([...masks, next]));
@@ -228,6 +228,28 @@ export function useBrush(
       index,
       masks,
       select,
+      insert(range?: Mask["range"]) {
+        if (masks.length >= maxMasks) return;
+        const next: Mask = range
+          ? { ...emptyMask, range }
+          : structuredClone(mask);
+        next.id = crypto.randomUUID();
+        const strokes = [...masks, next].flatMap((m) => m.strokes);
+        if (strokes.length > maxStrokes || pointCount(strokes) > maxPoints) {
+          setNotice("Mask limit reached.");
+          return;
+        }
+        commit(withMasks([...masks, next]));
+        select(masks.length);
+        if (range) setShow(true);
+      },
+      move(offset: number) {
+        const copy = masks.slice();
+        copy.splice(index, 1);
+        copy.splice(index + offset, 0, mask);
+        commit(withMasks(copy));
+        select(index + offset);
+      },
       add,
       remove,
       save: (next: Mask) => {
@@ -250,11 +272,13 @@ export function useBrush(
 
 export function BrushPanel({
   controls,
+  pickColor,
   change,
   begin,
   end,
   clear,
 }: {
+  pickColor: () => void;
   controls: ReturnType<typeof useBrush>["controls"];
   change: (mask: Mask) => void;
   begin: () => void;
@@ -280,6 +304,7 @@ export function BrushPanel({
     save,
   } = controls;
   const gradient = mask.gradient;
+  const range = mask.range;
   return (
     <div className="brush-panel">
       <div className="mask-heading">
@@ -287,6 +312,12 @@ export function BrushPanel({
           Masks · {masks.length}/{maxMasks}
         </strong>
       </div>
+      <h3>Create mask</h3>
+      {masks.length >= maxMasks && (
+        <p role="status">
+          Mask limit reached. Remove a mask to create another.
+        </p>
+      )}
       <div className="color-tabs mask-add">
         {(["Brush", "Linear", "Radial"] as const).map((kind) => (
           <button
@@ -299,8 +330,27 @@ export function BrushPanel({
           </button>
         ))}
       </div>
+      <div className="quick-edit-actions">
+        <button disabled={masks.length >= maxMasks} onClick={pickColor}>
+          Pick color range
+        </button>
+        <button
+          disabled={masks.length >= maxMasks}
+          onClick={() =>
+            controls.insert({
+              kind: "Luminance",
+              minLuma: 80,
+              maxLuma: 180,
+              feather: 20,
+            })
+          }
+        >
+          Luminance range
+        </button>
+      </div>
       {masks.length > 0 && (
         <>
+          <h3>Selected mask</h3>
           <select
             aria-label="Active mask"
             value={index}
@@ -308,11 +358,45 @@ export function BrushPanel({
           >
             {masks.map((m, i) => (
               <option key={i} value={i}>
-                {i + 1}. {m.gradient?.kind ?? "Brush"}
+                {i + 1}.{" "}
+                {m.name ?? m.range?.kind ?? m.gradient?.kind ?? "Brush"}
                 {m.hidden ? " · Hidden" : ""}
               </option>
             ))}
           </select>
+          <div className="quick-edit-actions">
+            <button
+              onClick={() => {
+                const name = window.prompt("Mask name", mask.name)?.trim();
+                if (name) save({ ...mask, name: name.slice(0, 80) });
+              }}
+            >
+              Rename mask
+            </button>
+            <button
+              disabled={masks.length >= maxMasks}
+              onClick={() => controls.insert()}
+            >
+              Duplicate mask
+            </button>
+            <button disabled={index === 0} onClick={() => controls.move(-1)}>
+              Move up
+            </button>
+            <button
+              disabled={index === masks.length - 1}
+              onClick={() => controls.move(1)}
+            >
+              Move down
+            </button>
+            {!gradient && (
+              <button
+                aria-pressed={!!mask.inverted}
+                onClick={() => save({ ...mask, inverted: !mask.inverted })}
+              >
+                Invert mask
+              </button>
+            )}
+          </div>
           <div className="brush-actions">
             <button
               className="reset-link"
@@ -328,94 +412,145 @@ export function BrushPanel({
           </div>
         </>
       )}
-      <div className="color-tabs">
-        {(gradient
-          ? (["Paint", "Pan"] as const)
-          : (["Paint", "Erase", "Pan"] as const)
-        ).map((m) => (
-          <button
-            key={m}
-            aria-pressed={
-              mode === m || (gradient && mode === "Erase" && m === "Paint")
-            }
-            onClick={() => setMode(m)}
-          >
-            {gradient && m === "Paint" ? "Draw gradient" : m}
-          </button>
-        ))}
-      </div>
-      <p>
-        {mode === "Pan"
-          ? "Drag or pinch to move and zoom."
-          : gradient
-            ? gradient.kind === "Linear"
-              ? "Drag from full effect to zero. Drag again to redraw."
-              : "Drag from the center to the outer edge. Drag again to redraw."
-            : "Brush over the photo to " +
-              (mode === "Paint"
-                ? "select an area."
-                : "remove part of the selection.")}
-      </p>
-      {notice && <p role="alert">{notice}</p>}
-      {gradient ? (
+      {range ? (
         <>
-          <label>
-            Feather · {gradient.feather}%
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={gradient.feather}
-              onPointerDown={begin}
-              onPointerUp={end}
-              onPointerCancel={end}
-              onKeyDown={begin}
-              onKeyUp={end}
-              onBlur={end}
-              onChange={(e) =>
-                change({
-                  ...mask,
-                  gradient: { ...gradient, feather: Number(e.target.value) },
-                })
-              }
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={gradient.invert}
-              onChange={() =>
-                save({
-                  ...mask,
-                  gradient: { ...gradient, invert: !gradient.invert },
-                })
-              }
-            />{" "}
-            Invert gradient
-          </label>
+          {(range.kind === "Color"
+            ? (["tolerance", "feather"] as const)
+            : (["minLuma", "maxLuma", "feather"] as const)
+          ).map((field) => (
+            <label key={field}>
+              {field}
+              <input
+                type="range"
+                aria-label={field}
+                min={
+                  field === "tolerance"
+                    ? 5
+                    : field === "maxLuma" && range.kind === "Luminance"
+                      ? range.minLuma
+                      : 0
+                }
+                max={
+                  field === "tolerance"
+                    ? 120
+                    : field === "feather"
+                      ? 60
+                      : field === "minLuma" && range.kind === "Luminance"
+                        ? range.maxLuma
+                        : 255
+                }
+                value={Number(range[field as keyof typeof range])}
+                onPointerDown={begin}
+                onPointerUp={end}
+                onPointerCancel={end}
+                onKeyDown={begin}
+                onKeyUp={end}
+                onBlur={end}
+                onChange={(e) =>
+                  change({
+                    ...mask,
+                    range: { ...range, [field]: +e.target.value },
+                  })
+                }
+              />
+            </label>
+          ))}
         </>
       ) : (
         <>
-          <label>
-            Size · {size}%
-            <input
-              type="range"
-              min="1"
-              max="75"
-              value={size}
-              onChange={(e) => setSize(+e.target.value)}
-            />
-          </label>
-          <label>
-            Feather · {feather}%
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={feather}
-              onChange={(e) => setFeather(+e.target.value)}
-            />
-          </label>
+          <div className="color-tabs">
+            {(gradient
+              ? (["Paint", "Pan"] as const)
+              : (["Paint", "Erase", "Pan"] as const)
+            ).map((m) => (
+              <button
+                key={m}
+                aria-pressed={
+                  mode === m || (gradient && mode === "Erase" && m === "Paint")
+                }
+                onClick={() => setMode(m)}
+              >
+                {gradient && m === "Paint" ? "Draw gradient" : m}
+              </button>
+            ))}
+          </div>
+          <p>
+            {mode === "Pan"
+              ? "Drag or pinch to move and zoom."
+              : gradient
+                ? gradient.kind === "Linear"
+                  ? "Drag from full effect to zero. Drag again to redraw."
+                  : "Drag from the center to the outer edge. Drag again to redraw."
+                : "Brush over the photo to " +
+                  (mode === "Paint"
+                    ? "select an area."
+                    : "remove part of the selection.")}
+          </p>
+          {notice && <p role="alert">{notice}</p>}
+          {gradient ? (
+            <>
+              <label>
+                Feather · {gradient.feather}%
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={gradient.feather}
+                  onPointerDown={begin}
+                  onPointerUp={end}
+                  onPointerCancel={end}
+                  onKeyDown={begin}
+                  onKeyUp={end}
+                  onBlur={end}
+                  onChange={(e) =>
+                    change({
+                      ...mask,
+                      gradient: {
+                        ...gradient,
+                        feather: Number(e.target.value),
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={gradient.invert}
+                  onChange={() =>
+                    save({
+                      ...mask,
+                      gradient: { ...gradient, invert: !gradient.invert },
+                    })
+                  }
+                />{" "}
+                Invert gradient
+              </label>
+            </>
+          ) : (
+            <>
+              <label>
+                Size · {size}%
+                <input
+                  type="range"
+                  min="1"
+                  max="75"
+                  value={size}
+                  onChange={(e) => setSize(+e.target.value)}
+                />
+              </label>
+              <label>
+                Feather · {feather}%
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={feather}
+                  onChange={(e) => setFeather(+e.target.value)}
+                />
+              </label>
+            </>
+          )}
         </>
       )}
       <div className="brush-actions">
@@ -427,13 +562,15 @@ export function BrushPanel({
           />{" "}
           Show mask
         </label>
-        <button
-          className="reset-link"
-          disabled={!mask.strokes.length && !gradient?.points.length}
-          onClick={clear}
-        >
-          Clear mask
-        </button>
+        {!range && (
+          <button
+            className="reset-link"
+            disabled={!mask.strokes.length && !gradient?.points.length}
+            onClick={clear}
+          >
+            Clear mask
+          </button>
+        )}
       </div>
       <h3>Local adjustments</h3>
       {localKeys.map((key) => {

@@ -1,16 +1,64 @@
-import { useEffect, useRef } from "react";
-import { CircleHelp, Keyboard, MousePointerClick, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useStudioDialog } from "./useStudioDialog";
+import { useEffect, useRef, useState } from "react";
+import { CircleHelp, Keyboard, MousePointerClick, RotateCcw, ShieldCheck, Sparkles, X } from "lucide-react";
+import {
+  DEFAULT_SHORTCUTS,
+  SHORTCUT_LABELS,
+  eventToCombo,
+  findShortcutConflict,
+  formatCombo,
+  isReservedShortcut,
+  loadShortcuts,
+  saveShortcuts,
+  type ShortcutAction,
+  type ShortcutMap,
+} from "../shortcuts";
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
+  const [capturing, setCapturing] = useState<ShortcutAction | null>(null);
+  const [shortcutMsg, setShortcutMsg] = useState("");
+
+  useStudioDialog(dialog);
 
   useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+    if (!capturing) return;
+    function onKey(e: KeyboardEvent) {
+      if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setCapturing(null);
+        return;
+      }
+      const combo = eventToCombo(e);
+      if (isReservedShortcut(combo)) {
+        setShortcutMsg(
+          `${formatCombo(combo)} is reserved by the browser. Choose another shortcut.`,
+        );
+        setCapturing(null);
+        return;
+      }
+      const conflict = findShortcutConflict(shortcuts, capturing!, combo);
+      if (conflict) {
+        setShortcutMsg(
+          `${formatCombo(combo)} is already assigned to "${SHORTCUT_LABELS[conflict]}".`,
+        );
+        setCapturing(null);
+        return;
+      }
+      const next = { ...shortcuts, [capturing!]: combo };
+      setShortcuts(next);
+      saveShortcuts(next);
+      setShortcutMsg(
+        `Updated "${SHORTCUT_LABELS[capturing!]}" to ${formatCombo(combo)}.`,
+      );
+      setCapturing(null);
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [capturing, shortcuts]);
 
   return (
     <dialog
@@ -79,42 +127,44 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <h3>
             <Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts
           </h3>
-          <dl className="shortcut-grid">
-            <div>
-              <dt>Undo / Redo</dt>
-              <dd>
-                <kbd>Ctrl/Cmd + Z</kbd> / <kbd>Ctrl/Cmd + Shift + Z</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Peek original photo</dt>
-              <dd>
-                Hold <kbd>\</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Copy / Paste edits</dt>
-              <dd>
-                <kbd>Ctrl/Cmd + Shift + C</kbd> / <kbd>V</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Reset one slider</dt>
-              <dd>Double-click slider or label</dd>
-            </div>
-            <div>
-              <dt>Zoom viewport</dt>
-              <dd>
-                <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> (when stage focused)
-              </dd>
-            </div>
-            <div>
-              <dt>Open this guide</dt>
-              <dd>
-                <kbd>?</kbd>
-              </dd>
-            </div>
-          </dl>
+          <p>
+            Click any shortcut button to customize it. Browser-reserved keys are
+            protected automatically.
+          </p>
+          {shortcutMsg && <p role="status">{shortcutMsg}</p>}
+          <div className="versions-list">
+            {(Object.keys(DEFAULT_SHORTCUTS) as ShortcutAction[]).map(
+              (action) => (
+                <div className="version-row" key={action}>
+                  <span>{SHORTCUT_LABELS[action]}</span>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setShortcutMsg("");
+                      setCapturing(action);
+                    }}
+                  >
+                    {capturing === action
+                      ? "Press keys…"
+                      : formatCombo(shortcuts[action])}
+                  </button>
+                </div>
+              ),
+            )}
+          </div>
+          <div className="look-actions" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setShortcuts({ ...DEFAULT_SHORTCUTS });
+                saveShortcuts({ ...DEFAULT_SHORTCUTS });
+                setShortcutMsg("Restored default keyboard shortcuts.");
+              }}
+            >
+              <RotateCcw size={14} aria-hidden="true" /> Restore defaults
+            </button>
+          </div>
         </section>
 
         <section className="settings-card">

@@ -41,7 +41,7 @@ try {
         );
       const base = [128, 128, 128, 255];
       await expect.poll(() => pixel()).toEqual(base);
-      await button("Brush").click();
+      await button("Masking").click();
       const box = await canvas.boundingBox();
       const x = box.x + box.width / 4,
         y = box.y + box.height / 2;
@@ -72,7 +72,7 @@ try {
       );
       await page.reload();
       await expect.poll(() => pixel(200, 100)).toEqual(edited);
-      await button("Brush").click();
+      await button("Masking").click();
       await page.getByLabel("Show mask").check();
       await expect.poll(() => pixel(200, 100)).not.toEqual(edited);
       await button("Export photo").click();

@@ -1,4 +1,45 @@
+import { PackageOpen, History, Milestone, Focus, Stamp } from "lucide-react";
+import { AdjustmentNumber } from "./editor/AdjustmentNumber";
+import { sampleCanvasColor } from "../colorInspector";
+import { PointCurve } from "./editor/PointCurve";
+import { createRenderClient } from "../renderClient";
+import { exportPlan } from "../exportPlan";
 import { BrushPanel, useBrush } from "./Brush";
+import { AdvancedToolsDialog } from "./editor/AdvancedToolsDialog";
+import { CompareOverlay, type CanvasBox } from "./editor/CompareOverlay";
+import { EditorToolbar } from "./editor/EditorToolbar";
+import { ExportDialog } from "./editor/ExportDialog";
+import { HistorySnapshotsDialog } from "./editor/HistorySnapshotsDialog";
+import { SelectiveCopyDialog } from "./editor/SelectiveCopyDialog";
+import { VersionsDialog } from "./editor/VersionsDialog";
+import { useEditorHistory } from "./editor/useEditorHistory";
+import { useExportPreview } from "./editor/useExportPreview";
+import {
+  applyDisabledGroups,
+  type AdjustmentGroupId,
+} from "../adjustmentGroups";
+import {
+  applySelectivePaste,
+  extractSelectiveCopy,
+  loadSelectiveClipboard,
+  saveSelectiveClipboard,
+  type CopyCategory,
+} from "../selectiveCopy";
+import { eventToCombo, loadShortcuts } from "../shortcuts";
+import type { ProjectSnapshot } from "../projects";
+import { encodeToTargetSize } from "../targetSize";
+import {
+  exportMultiSizeZip,
+  summarizeProfiles,
+  type ExportProfile,
+} from "../multiExport";
+import { formatFilename } from "../fileNaming";
+import {
+  loadRecoveryDraft,
+  recoveryConflict,
+  recoveryName,
+  removePresentedDraft,
+} from "../recovery";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -6,12 +47,13 @@ import { curveKeys, hslKeys } from "../color";
 import { downloadBackup } from "../backup";
 import { Looks } from "./Looks";
 import { HelpDialog } from "./HelpDialog";
+import { ProductStudioDialog } from "./ProductStudioDialog";
 import { useLogoImage } from "./BrandKitDialog";
 import { analyzeBitmapAutoTone } from "../autotone";
 import { sampleBitmapNeutral } from "../whitebalance";
 import {
   composeExportCanvas,
-  computeFramedDimensions,
+  exportLogo,
   hasBrandContent,
   loadBrandKit,
   type FrameStyle,
@@ -20,56 +62,49 @@ import {
 import {
   loadCopiedAdjustments,
   loadPrefs,
+  recordBackupGenerated,
   saveCopiedAdjustments,
   stageBackgrounds,
 } from "../prefs";
 import {
   Sparkles,
   ClipboardList,
-  Columns2,
   Copy,
   ClipboardPaste,
   Pipette,
   WandSparkles,
-  CircleHelp,
-  Share2,
 } from "lucide-react";
 import { useAutosave } from "./useAutosave";
 import { thumbnail, type Session } from "../projects";
 import { useViewport } from "./useViewport";
 import { Histogram } from "./Histogram";
 import { histogram } from "../histogram";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brush,
-  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Crop,
-  Download,
-  Eye,
   FlipHorizontal,
   FlipVertical,
-  ImagePlus,
   Maximize,
   Minus,
   Plus,
-  Redo2,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
   Sun,
-  Undo2,
 } from "lucide-react";
 import {
   geometry,
   outputSize,
+  validCanvasSize,
   defaultFrame,
   type Frame,
   initialEdit,
   render,
+  renderPreview,
   type Adjustments,
-  type Edit,
 } from "../engine";
 
 const colorModes = [
@@ -79,9 +114,9 @@ const colorModes = [
   "Grading",
   "Effects",
 ] as const;
-type Tool = "Light" | "Color" | "Crop" | "Brush";
+type Tool = "Retouch" | "Detail" | "Light" | "Color" | "Crop" | "Brush";
 type Adjustment = keyof Adjustments;
-const fields: Record<"Light" | "Color", Adjustment[]> = {
+const fields: Record<"Detail" | "Light" | "Color", Adjustment[]> = {
   Light: [
     "exposure",
     "contrast",
@@ -91,12 +126,15 @@ const fields: Record<"Light" | "Color", Adjustment[]> = {
     "blacks",
     "brightness",
   ],
-  Color: ["temperature", "tint", "vibrance", "saturation", "sharpening"],
+  Color: ["temperature", "tint", "vibrance", "saturation"],
+  Detail: ["sharpening"],
 };
 const tools = [
   { name: "Light" as Tool, icon: Sun },
   { name: "Color" as Tool, icon: SlidersHorizontal },
+  { name: "Detail" as Tool, icon: Focus },
   { name: "Crop" as Tool, icon: Crop },
+  { name: "Retouch" as Tool, icon: Stamp },
   { name: "Brush" as Tool, icon: Brush },
 ];
 const label = (key: string) => key.charAt(0).toUpperCase() + key.slice(1);
@@ -127,10 +165,12 @@ function IconButton({
   );
 }
 export function Editor({
+  initialStudio,
   session,
   onBack,
   onImport,
 }: {
+  initialStudio: boolean;
   session: Session;
   onBack: () => void;
   onImport: () => void;
@@ -139,11 +179,29 @@ export function Editor({
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
   const autosave = useAutosave(session);
   const [name, setName] = useState(session.project.name);
+  const {
+    edit,
+    current,
+    history,
+    redo,
+    historyEntries,
+    redoEntries,
+    interacting,
+    update,
+    commit,
+    begin,
+    end,
+    setValue,
+    resetValue,
+    resetFields,
+    undo,
+    forward,
+    jumpHistory,
+  } = useEditorHistory(session.project.edit, (next) =>
+    autosave.change({ edit: next }),
+  );
   const [tool, setTool] = useState<Tool>("Light"),
     [panel, setPanel] = useState(true),
-    [edit, setEdit] = useState<Edit>(session.project.edit),
-    [history, setHistory] = useState<Edit[]>([]),
-    [redo, setRedo] = useState<Edit[]>([]),
     [tones, setTones] = useState<ReturnType<typeof histogram> | null>(null),
     [clipping, setClipping] = useState(false),
     [compare, setCompare] = useState(false),
@@ -161,9 +219,24 @@ export function Editor({
     }),
     [frameStyle, setFrameStyle] = useState<FrameStyle>("none"),
     [matteColor, setMatteColor] = useState<MatteColor>("linen"),
-    [estimatedBytes, setEstimatedBytes] = useState<number | null>(null),
-    [exportPreviewUrl, setExportPreviewUrl] = useState(""),
+    [targetSizeKB, setTargetSizeKB] = useState<number>(0),
+    [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
+    [productStudioOpen, setProductStudioOpen] = useState(initialStudio),
+    [advancedToolsOpen, setAdvancedToolsOpen] = useState(false),
+    [versionsOpen, setVersionsOpen] = useState(false),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [selectiveMode, setSelectiveMode] = useState<"copy" | "paste" | null>(null),
+    [compareSnapshot, setCompareSnapshot] = useState<ProjectSnapshot | null>(
+      null,
+    ),
+    [fullscreen, setFullscreen] = useState(false),
+    [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
+      () => new Set(),
+    ),
+    [recoveryDraft, setRecoveryDraft] = useState(() =>
+      loadRecoveryDraft(session.project.id, session.project),
+    ),
     [canShareFiles] = useState(() => {
       try {
         return (
@@ -171,7 +244,9 @@ export function Editor({
           typeof navigator.share === "function" &&
           typeof navigator.canShare === "function" &&
           navigator.canShare({
-            files: [new File([new Uint8Array(1)], "t.jpg", { type: "image/jpeg" })],
+            files: [
+              new File([new Uint8Array(1)], "t.jpg", { type: "image/jpeg" }),
+            ],
           })
         );
       } catch {
@@ -191,20 +266,15 @@ export function Editor({
       () => (session.project.name.trim() || "betistudio") + "-edited",
     ),
     [customFilename, setCustomFilename] = useState(false),
-    [canvasBox, setCanvasBox] = useState<{
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    } | null>(null),
+    [canvasBox, setCanvasBox] = useState<CanvasBox | null>(null),
     [brushCursor, setBrushCursor] = useState<{
       x: number;
       y: number;
       diameter: number;
     } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null),
-    exportDialog = useRef<HTMLDialogElement>(null),
-    splitDrag = useRef<number | null>(null),
+    exportToken = useRef(0),
+    multiAbort = useRef<AbortController | null>(null),
     cropDrag = useRef<{
       id: number;
       x: number;
@@ -222,13 +292,86 @@ export function Editor({
       startH: number;
       boxW: number;
       boxH: number;
-    } | null>(null),
-    current = useRef(edit),
-    transaction = useRef<Edit | null>(null);
+    } | null>(null);
   const logoImage = useLogoImage(brandKit.logoDataUrl);
-  const viewport = useViewport(canvas);
+  const crop = bitmap ? geometry(bitmap, edit) : null;
+  const nativeSize = crop ? outputSize(crop, Infinity) : null;
+  const viewport = useViewport(canvas, nativeSize);
+  const pixelZoom = viewport.native;
+  const [displayZoom, setDisplayZoom] = useState<number | null>(null);
+  function togglePixels() {
+    if (viewport.oneToOne) viewport.reset();
+    else if (validCanvasSize(nativeSize)) viewport.inspect();
+    else
+      setError(
+        "1:1 inspection requires a crop within 24 MP and 10,000 px per side.",
+      );
+  }
   const brush = useBrush(canvas, commit, edit);
-  const showingOriginal = compare || peek;
+  const [pick, setPick] = useState<
+    "inspect" | "clone" | "heal" | "range" | null
+  >(null);
+  const [source, setSource] = useState<{ x: number; y: number } | null>(null);
+  const [spot, setSpot] = useState({ radiusPct: 3, opacity: 100, feather: 50 });
+  const [reading, setReading] = useState("");
+  const pickRequest = useRef(0);
+  const startPick = (mode: typeof pick) => {
+    pickRequest.current++;
+    setPickingWb(false);
+    setSplitOpen(false);
+    setCompare(false);
+    setSource(null);
+    setPick(mode);
+    if (mode)
+      setToast(
+        mode === "clone" || mode === "heal"
+          ? "Tap source, then tap targets."
+          : "Tap the photo to sample.",
+      );
+  };
+  const retouchMemory = useRef({ pick, source });
+  // Spots are sampled in the transformed output, not the viewport. A change
+  // of geometry invalidates a pending source even while Retouch is hidden.
+  useLayoutEffect(() => {
+    retouchMemory.current.source = null;
+    setSource(null);
+  }, [
+    edit.ratio,
+    edit.rotation,
+    edit.flipX,
+    edit.flipY,
+    edit.frame.x,
+    edit.frame.y,
+    edit.frame.width,
+    edit.frame.height,
+    edit.frame.angle,
+    edit.perspective?.vertical,
+    edit.perspective?.horizontal,
+    edit.perspective?.distortion,
+  ]);
+  function chooseTool(next: Tool) {
+    if (next !== tool) {
+      pickRequest.current++;
+      if (next === "Retouch" && retouchMemory.current.pick) {
+        setCompare(false);
+        setSplitOpen(false);
+      }
+      if (tool === "Retouch") retouchMemory.current = { pick, source };
+      setPick(next === "Retouch" ? retouchMemory.current.pick : null);
+      setSource(next === "Retouch" ? retouchMemory.current.source : null);
+    }
+    setTool(next);
+    setPanel(true);
+    setPickingWb(false);
+    if (next === "Light" || (next === "Color" && mode === "Tone Curve"))
+      setMode("Basic");
+  }
+  useEffect(() => {
+    if (!splitOpen) setCompareSnapshot(null);
+  }, [splitOpen]);
+  const tapStart = useRef<{ x: number; y: number } | null>(null);
+  const [lookPreview, setLookPreview] = useState<Adjustments>();
+  const showingOriginal = !lookPreview && (compare || peek);
   const painting =
     tool === "Brush" &&
     panel &&
@@ -236,61 +379,16 @@ export function Editor({
     !splitOpen &&
     !pickingWb &&
     !spacePan &&
+    !pick &&
+    !brush.controls.mask.range &&
     brush.mode !== "Pan";
   const showMask =
     tool === "Brush" && panel && brush.show && !showingOriginal && !splitOpen;
   const selected = showMask ? brush.index : -1;
   const matrix = brush.matrix;
-  const clean = useRef<HTMLCanvasElement | null>(null);
-  function update(next: Edit) {
-    current.current = next;
-    setEdit(next);
-    autosave.change({ edit: next });
-  }
-  function commit(next: Edit) {
-    if (JSON.stringify(current.current) === JSON.stringify(next)) return;
-    const previous = current.current;
-    setHistory((h) => [...h.slice(-49), previous]);
-    setRedo([]);
-    update(next);
-  }
-  function begin() {
-    if (!transaction.current) transaction.current = current.current;
-  }
-  function end() {
-    const start = transaction.current;
-    transaction.current = null;
-    if (start && JSON.stringify(start) !== JSON.stringify(current.current)) {
-      setHistory((h) => [...h.slice(-49), start]);
-      setRedo([]);
-    }
-  }
-  function setValue(key: Adjustment, value: number) {
-    update({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, [key]: value },
-    });
-  }
-  function resetValue(key: Adjustment) {
-    commit({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, [key]: 0 },
-    });
-  }
-  function undo() {
-    if (!history.length) return;
-    const previous = current.current;
-    setRedo((f) => [previous, ...f]);
-    update(history[history.length - 1]);
-    setHistory((h) => h.slice(0, -1));
-  }
-  function forward() {
-    if (!redo.length) return;
-    const previous = current.current;
-    setHistory((h) => [...h, previous]);
-    update(redo[0]);
-    setRedo((f) => f.slice(1));
-  }
+  const [renderer] = useState(createRenderClient);
+  useLayoutEffect(() => () => renderer.dispose(), [renderer]);
+  const clean = useRef<Promise<HTMLCanvasElement | null> | null>(null);
   useEffect(() => {
     let alive = true;
     let loaded: ImageBitmap | null = null;
@@ -322,25 +420,66 @@ export function Editor({
       loaded?.close();
     };
   }, [session]);
-  useEffect(() => {
+  const effectiveEdit = useMemo(
+    () => applyDisabledGroups(edit, disabledGroups),
+    [edit, disabledGroups],
+  );
+
+  // Sample the newest drag value between worker jobs. Cancelling on every
+  // pointer event can starve the preview until the pointer stops moving.
+  const latestDrag = useRef(effectiveEdit);
+  const scheduleDrag = useRef<(() => void) | null>(null);
+  const previewEdit = useMemo(
+    () =>
+      lookPreview && library
+        ? applyDisabledGroups(
+            { ...edit, adjustments: lookPreview },
+            disabledGroups,
+          )
+        : effectiveEdit,
+    [lookPreview, library, edit, disabledGroups, effectiveEdit],
+  );
+  const settledEdit = interacting ? null : previewEdit;
+  useLayoutEffect(() => {
+    latestDrag.current = effectiveEdit;
+    if (interacting) scheduleDrag.current?.();
+  }, [effectiveEdit, interacting]);
+
+  useLayoutEffect(() => {
     if (!bitmap || !canvas.current) return;
-    const id = requestAnimationFrame(() => {
+    let alive = true;
+    const previewMaxSide = interacting ? 720 : pixelZoom ? Infinity : 1200;
+    let busy = false;
+    let id = 0;
+    const schedule = () => {
+      if (busy || !alive) return;
+      busy = true;
+      id = requestAnimationFrame(draw);
+    };
+    const draw = async () => {
+      const frameEdit = settledEdit ?? latestDrag.current;
       try {
         let overlay: HTMLCanvasElement | undefined;
-        const out = render(
+        let nextMatrix: DOMMatrix | undefined;
+        const pending = renderPreview(
+          renderer,
           bitmap,
-          edit,
-          1200,
+          frameEdit,
+          previewMaxSide,
           showingOriginal,
-          false,
-          (pixels) => setTones(histogram(pixels)),
+          (pixels) => {
+            if (alive) setTones(histogram(pixels));
+          },
           (transform, layer) => {
-            matrix.current = transform;
+            nextMatrix = transform;
             overlay = layer;
           },
           selected,
         );
-        clean.current = out;
+        if (!showingOriginal) clean.current = pending;
+        const out = await pending;
+        if (!alive || !out) return;
+        if (nextMatrix) matrix.current = nextMatrix;
         const target = canvas.current;
         if (!target) return;
         target.width = out.width;
@@ -348,13 +487,16 @@ export function Editor({
         const ctx = target.getContext("2d")!;
         ctx.drawImage(out, 0, 0);
         if (splitOpen && !showingOriginal) {
-          const orig = render(bitmap, edit, 1200, true);
+          const orig = compareSnapshot
+            ? render(bitmap, compareSnapshot.edit, previewMaxSide, false)
+            : render(bitmap, frameEdit, previewMaxSide, true);
           const splitX = Math.round((out.width * splitPos) / 100);
           ctx.save();
           ctx.beginPath();
           ctx.rect(0, 0, splitX, out.height);
           ctx.clip();
-          ctx.drawImage(orig, 0, 0);
+          ctx.drawImage(orig, 0, 0, out.width, out.height);
+          orig.width = 0;
           ctx.restore();
         }
         if (clipping && !showingOriginal) {
@@ -383,16 +525,33 @@ export function Editor({
         if (showMask && overlay) {
           ctx.globalAlpha = 0.5;
           ctx.drawImage(overlay, 0, 0);
+          overlay.width = 0;
           ctx.globalAlpha = 1;
         }
       } catch {
-        setError("Could not render the photo. Try a smaller image.");
+        if (alive) setError("Could not render the photo. Try a smaller image.");
+      } finally {
+        busy = false;
+        if (interacting && frameEdit !== latestDrag.current) schedule();
       }
-    });
-    return () => cancelAnimationFrame(id);
+    };
+    if (interacting) scheduleDrag.current = schedule;
+    schedule();
+    return () => {
+      alive = false;
+      scheduleDrag.current = null;
+      cancelAnimationFrame(id);
+      renderer.cancel();
+      clean.current = null;
+    };
   }, [
+    renderer,
     bitmap,
-    edit,
+    settledEdit,
+    disabledGroups,
+    interacting,
+    pixelZoom,
+    compareSnapshot,
     showingOriginal,
     showMask,
     matrix,
@@ -427,10 +586,7 @@ export function Editor({
 
   useEffect(() => {
     if (!exportOpen) return;
-    const freshBrand = loadBrandKit();
-    setBrandKit(freshBrand);
-    const dialog = exportDialog.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    setBrandKit(loadBrandKit());
   }, [exportOpen]);
 
   useEffect(() => {
@@ -445,6 +601,17 @@ export function Editor({
       const c = el.getBoundingClientRect();
       const s = stage.getBoundingClientRect();
       if (!c.width || !c.height) return;
+      // Keep the settled scale while a temporary drag frame is on screen.
+      if (
+        nativeSize &&
+        !interacting &&
+        (Math.max(el.width, el.height) !== 720 ||
+          Math.max(nativeSize.width, nativeSize.height) <= 720)
+      ) {
+        setDisplayZoom(
+          Math.round((c.width * viewport.dpr * 100) / nativeSize.width),
+        );
+      }
       setCanvasBox({
         left: c.left - s.left,
         top: c.top - s.top,
@@ -457,7 +624,44 @@ export function Editor({
     obs.observe(el);
     obs.observe(stage);
     return () => obs.disconnect();
-  }, [bitmap, edit.ratio, edit.rotation, edit.frame.width, edit.frame.height, viewport.zoom, panel]);
+  }, [
+    bitmap,
+    edit.ratio,
+    edit.rotation,
+    edit.frame.width,
+    edit.frame.height,
+    viewport.style.transform,
+    panel,
+    interacting,
+    nativeSize?.width,
+    nativeSize?.height,
+    viewport.dpr,
+    pixelZoom,
+  ]);
+
+  useEffect(() => {
+    if (!splitOpen || !canvasBox) return;
+    const stageEl = canvas.current?.parentElement;
+    if (!stageEl) return;
+    const stageWidth = stageEl.clientWidth;
+    if (!stageWidth || !canvasBox.width) return;
+    const visLeft = Math.max(0, canvasBox.left);
+    const visRight = Math.min(stageWidth, canvasBox.left + canvasBox.width);
+    if (visRight - visLeft < 24) return;
+    const minPct = Math.max(
+      5,
+      ((visLeft - canvasBox.left) / canvasBox.width) * 100 + 3,
+    );
+    const maxPct = Math.min(
+      95,
+      ((visRight - canvasBox.left) / canvasBox.width) * 100 - 3,
+    );
+    if (minPct < maxPct) {
+      setSplitPos((prev) =>
+        prev < minPct ? minPct : prev > maxPct ? maxPct : prev,
+      );
+    }
+  }, [splitOpen, canvasBox]);
 
   useEffect(() => {
     function isTextEntry(target: EventTarget | null) {
@@ -472,38 +676,85 @@ export function Editor({
       return false;
     }
     function onKeyDown(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape" && fullscreen) {
+        setFullscreen(false);
+        setPanel(true);
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        return;
+      }
       if (e.key === "Escape" && pickingWb) {
         setPickingWb(false);
         return;
       }
-      if (exportOpen || library || helpOpen || isTextEntry(e.target)) return;
-      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (
+        exportOpen ||
+        library ||
+        helpOpen ||
+        historyOpen ||
+        versionsOpen ||
+        selectiveMode ||
+        isTextEntry(e.target)
+      )
+        return;
+      const shortcuts = loadShortcuts();
+      const combo = eventToCombo(e);
+      if (combo === shortcuts.help) {
         e.preventDefault();
         setHelpOpen(true);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+      if (combo === shortcuts.fullscreen) {
+        e.preventDefault();
+        setFullscreen((prev) => {
+          const next = !prev;
+          setPanel(!next);
+          if (next) {
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          } else if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+          }
+          return next;
+        });
+        return;
+      }
+      if (combo === shortcuts.splitToggle) {
+        e.preventDefault();
+        setSplitOpen((s) => !s);
+        setCompare(false);
+        return;
+      }
+      if (combo === shortcuts.zoom100) {
+        e.preventDefault();
+        togglePixels();
+        return;
+      }
+      if (combo === shortcuts.copyEdits) {
         e.preventDefault();
         copyEdits();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "v") {
+      if (combo === shortcuts.pasteEdits) {
         e.preventDefault();
         pasteEdits();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) forward();
-        else undo();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      if (
+        combo === shortcuts.redo ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y")
+      ) {
         e.preventDefault();
         forward();
         return;
       }
-      if (e.key === "\\" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (combo === shortcuts.undo) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (combo === shortcuts.compareHold) {
         if (!e.repeat) setPeek(true);
         return;
       }
@@ -535,16 +786,37 @@ export function Editor({
     };
   });
 
+  const lastThumb = useRef<typeof edit | undefined>(undefined);
   useEffect(() => {
-    if (!bitmap || showingOriginal || edit === session.project.edit) return;
-    const timer = setTimeout(() => {
-      if (clean.current && current.current === edit)
-        autosave.change({ thumbnail: thumbnail(clean.current) });
+    if (
+      edit === lastThumb.current ||
+      library ||
+      !bitmap ||
+      interacting ||
+      showingOriginal ||
+      edit === session.project.edit
+    )
+      return;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const pending = clean.current;
+      const out = await pending?.catch(() => null);
+      if (
+        alive &&
+        out &&
+        pending === clean.current &&
+        current.current === edit
+      ) {
+        lastThumb.current = edit;
+        autosave.change({ thumbnail: thumbnail(out) });
+      }
     }, 450);
-    return () => clearTimeout(timer);
-  }, [edit, bitmap, showingOriginal, session]);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [edit, bitmap, showingOriginal, session, interacting, library]);
   const [longEdge, setLongEdge] = useState(1350);
-  const crop = bitmap ? geometry(bitmap, edit) : null;
   const uncropped = bitmap
     ? geometry(bitmap, {
         ...edit,
@@ -552,87 +824,29 @@ export function Editor({
         frame: { ...defaultFrame, angle: edit.frame.angle },
       })
     : null;
-  const slackX = crop && uncropped ? Math.max(0, uncropped.width - crop.width) : 0;
-  const slackY = crop && uncropped ? Math.max(0, uncropped.height - crop.height) : 0;
+  const slackX =
+    crop && uncropped ? Math.max(0, uncropped.width - crop.width) : 0;
+  const slackY =
+    crop && uncropped ? Math.max(0, uncropped.height - crop.height) : 0;
   const canReframe =
     tool === "Crop" &&
     !showingOriginal &&
     !splitOpen &&
     !pickingWb &&
+    !pick &&
+    !pixelZoom &&
     viewport.zoom === 100 &&
     (slackX > 0.5 || slackY > 0.5);
-  const limit =
-    size === "original"
-      ? Infinity
-      : size === "custom"
-        ? longEdge
-        : Number(size);
-  const baseOutput = crop ? outputSize(crop, limit, size === "custom") : null;
-  const framedLayout = baseOutput
-    ? computeFramedDimensions(baseOutput.width, baseOutput.height, frameStyle)
-    : null;
-  const output = framedLayout
-    ? { width: framedLayout.canvasWidth, height: framedLayout.canvasHeight }
-    : null;
-  const invalid =
-    !output ||
-    !Number.isInteger(output.width) ||
-    !Number.isInteger(output.height) ||
-    output.width * output.height > 24000000 ||
-    Math.max(output.width, output.height) > 10000 ||
-    (size === "custom" && (!Number.isInteger(longEdge) || longEdge < 1));
-
-  useEffect(() => {
-    if (!exportOpen || !bitmap) {
-      setEstimatedBytes(null);
-      setExportPreviewUrl("");
-      return;
-    }
-    let alive = true;
-    const timer = setTimeout(() => {
-      try {
-        const thumbBase = render(bitmap, edit, 420);
-        const thumbComposed = composeExportCanvas(thumbBase, {
-          frameStyle,
-          matteColor,
-          brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-          logoImage,
-        });
-        if (alive) {
-          setExportPreviewUrl(thumbComposed.toDataURL("image/webp", 0.85));
-        }
-        if (invalid || !output || Math.max(output.width, output.height) > 2500) {
-          if (alive) setEstimatedBytes(null);
-          return;
-        }
-        const rendered = render(bitmap, edit, limit, false, size === "custom");
-        const composed = composeExportCanvas(rendered, {
-          frameStyle,
-          matteColor,
-          brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-          logoImage,
-        });
-        composed.toBlob(
-          (b) => {
-            if (alive) setEstimatedBytes(b ? b.size : null);
-          },
-          format,
-          quality / 100,
-        );
-      } catch {
-        if (alive) setEstimatedBytes(null);
-      }
-    }, 120);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [
+  const { limit, baseOutput, output, invalid } = exportPlan(
+    crop,
+    size,
+    longEdge,
+    frameStyle,
+  );
+  const { exportPreviewUrl, estimatedBytes } = useExportPreview({
     exportOpen,
     bitmap,
-    edit,
-    limit,
-    size,
+    edit: effectiveEdit,
     frameStyle,
     matteColor,
     applyBrand,
@@ -641,9 +855,9 @@ export function Editor({
     format,
     quality,
     invalid,
-    output?.width,
-    output?.height,
-  ]);
+    baseOutput,
+    output,
+  });
   function frameControl(
     field: keyof Frame,
     title: string,
@@ -732,6 +946,7 @@ export function Editor({
     setError("");
     try {
       await downloadBackup(session.source, autosave.name(), current.current);
+      recordBackupGenerated();
       setExportOpen(false);
     } catch {
       setError("Could not create a project backup. Try again.");
@@ -751,33 +966,144 @@ export function Editor({
     });
     setToast("Auto tone applied");
   }
-  async function buildExportBlob() {
+  function cancelExport() {
+    multiAbort.current?.abort();
+    multiAbort.current = null;
+    exportToken.current += 1;
+    setBusy(false);
+    setExportProgress("");
+  }
+  async function buildExportBlob(token: number) {
     if (!bitmap || invalid) return null;
-    const rendered = render(bitmap, edit, limit, false, size === "custom");
+    setExportProgress("Rendering photo…");
+    await new Promise((r) => setTimeout(r, 16));
+    if (exportToken.current !== token) return null;
+    const brand = applyBrand && hasBrandContent(brandKit) ? brandKit : null;
+    const logo = await exportLogo(brand, logoImage);
+    if (exportToken.current !== token) return null;
+    const rendered = render(
+      bitmap,
+      effectiveEdit,
+      limit,
+      false,
+      size === "custom",
+    );
+    if (exportToken.current !== token) return null;
+    setExportProgress("Composing frame & watermark…");
     const out = composeExportCanvas(rendered, {
       frameStyle,
       matteColor,
-      brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
-      logoImage,
+      brand,
+      logoImage: logo,
     });
-    const blob = await new Promise<Blob | null>((r) =>
-      out.toBlob(r, format, quality / 100),
+    if (exportToken.current !== token) return null;
+    setExportProgress("Encoding file…");
+    const encoded = await encodeToTargetSize(
+      out,
+      format,
+      quality / 100,
+      targetSizeKB > 0 ? targetSizeKB * 1024 : null,
     );
-    if (!blob || blob.type !== format)
-      throw Error("This browser cannot export the selected format.");
+    const outW = out.width;
+    const outH = out.height;
+    // Release intermediate canvas backing store promptly.
+    if (out !== rendered) {
+      out.width = 0;
+      out.height = 0;
+    }
+    rendered.width = 0;
+    rendered.height = 0;
+    if (exportToken.current !== token) return null;
+    if (encoded.note) setToast(encoded.actualBytes + " bytes. " + encoded.note);
     const ext =
       format === "image/jpeg" ? "jpg" : format === "image/png" ? "png" : "webp";
-    const safeName = `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
-    return { blob, safeName };
+    const safeName = filename.includes("{")
+      ? formatFilename(
+          filename,
+          {
+            original: name,
+            project: name,
+            width: outW,
+            height: outH,
+            ratio: edit.ratio,
+            brand: brandKit.text,
+            format: ext,
+          },
+          ext,
+        )
+      : `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
+    return { blob: encoded.blob, safeName };
   }
-  async function exportPhoto() {
-    if (!bitmap || invalid) return;
+  const zipPattern = customFilename || filename.includes("{")
+            ? filename
+            : "{project}-{width}x{height}";
+  const zipArchive = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
+  async function handleExportMultiSize(profiles: ExportProfile[]) {
+    if (!bitmap || busy || !profiles.length) return;
+    const token = ++exportToken.current;
     setBusy(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 50));
+    const abort = new AbortController();
+    multiAbort.current = abort;
     try {
-      const built = await buildExportBlob();
-      if (!built) return;
+      const res = await exportMultiSizeZip({
+        bitmap,
+        edit: effectiveEdit,
+        projectName: name.trim() || "betistudio",
+        profiles,
+        format,
+        quality,
+        targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
+        namingTemplate: zipPattern,
+        brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
+        logoImage,
+        signal: abort.signal,
+        onProgress: (lbl) => setExportProgress(lbl),
+      });
+      if (
+        exportToken.current !== token ||
+        abort.signal.aborted ||
+        res.cancelled
+      )
+        return;
+      const summary = summarizeProfiles(res.results);
+      if (!res.blob) {
+        setExportProgress(summary);
+        return;
+      }
+      const url = URL.createObjectURL(res.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = zipArchive;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (res.failed.length || res.results.some((r) => r.exceedsTarget)) {
+        setExportProgress(summary);
+      } else {
+        setToast(summary);
+        setExportOpen(false);
+      }
+    } catch (e) {
+      if (exportToken.current === token) {
+        setExportProgress(
+          e instanceof Error ? e.message : "Multi-size export failed.",
+        );
+      }
+    } finally {
+      if (exportToken.current === token) {
+        multiAbort.current = null;
+        setBusy(false);
+      }
+    }
+  }
+  async function exportPhoto() {
+    if (!bitmap || invalid || busy) return;
+    const token = ++exportToken.current;
+    setBusy(true);
+    setError("");
+    try {
+      const built = await buildExportBlob(token);
+      if (!built || exportToken.current !== token) return;
       const url = URL.createObjectURL(built.blob),
         a = document.createElement("a");
       a.href = url;
@@ -786,21 +1112,28 @@ export function Editor({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportOpen(false);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Export failed. Try a smaller image.",
-      );
+      if (exportToken.current === token) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Export failed. Try a smaller image.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (exportToken.current === token) {
+        setBusy(false);
+        setExportProgress("");
+      }
     }
   }
   async function sharePhoto() {
-    if (!bitmap || invalid || !canShareFiles) return;
+    if (!bitmap || invalid || !canShareFiles || busy) return;
+    const token = ++exportToken.current;
     setBusy(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 30));
     try {
-      const built = await buildExportBlob();
-      if (!built) return;
+      const built = await buildExportBlob(token);
+      if (!built || exportToken.current !== token) return;
       const file = new File([built.blob], built.safeName, { type: format });
       if (!navigator.canShare?.({ files: [file] })) {
         throw Error("Sharing files is not available for this format.");
@@ -809,21 +1142,37 @@ export function Editor({
       setExportOpen(false);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      setError(e instanceof Error ? e.message : "Could not share this photo.");
+      if (exportToken.current === token) {
+        setError(
+          e instanceof Error ? e.message : "Could not share this photo.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (exportToken.current === token) {
+        setBusy(false);
+        setExportProgress("");
+      }
     }
   }
   const modeModified: Record<(typeof colorModes)[number], boolean> = {
     Basic: fields.Color.some((k) => edit.adjustments[k] !== 0),
     HSL: hslKeys.some((k) => edit.adjustments[k] !== 0),
-    "Tone Curve": curveKeys.some((k) => edit.adjustments[k] !== 0),
+    "Tone Curve":
+      !!edit.curves || curveKeys.some((k) => edit.adjustments[k] !== 0),
     Grading: gradingKeys.some((k) => edit.adjustments[k] !== 0),
     Effects: effectKeys.some((k) => edit.adjustments[k] !== 0),
   };
   const toolModified: Record<Tool, boolean> = {
-    Light: fields.Light.some((k) => edit.adjustments[k] !== 0),
-    Color: Object.values(modeModified).some(Boolean),
+    Retouch: !!edit.retouch?.length,
+    Detail: edit.adjustments.sharpening !== 0,
+    Light:
+      modeModified["Tone Curve"] ||
+      fields.Light.some((k) => edit.adjustments[k] !== 0),
+    Color:
+      modeModified.Basic ||
+      modeModified.HSL ||
+      modeModified.Grading ||
+      modeModified.Effects,
     Crop:
       edit.ratio !== "original" ||
       edit.rotation !== 0 ||
@@ -852,7 +1201,7 @@ export function Editor({
               : "Drag to paint mask"
           : canReframe
             ? "Drag photo to reframe"
-            : viewport.zoom > 100
+            : viewport.pannable
               ? "Drag to pan"
               : toast || "Hold \\ to compare";
   const cropEvents = {
@@ -878,11 +1227,23 @@ export function Editor({
       const dy = ((e.clientY - active.y) / rect.height) * crop.height;
       const nextX =
         slackX > 0.5
-          ? Math.max(0, Math.min(100, Math.round((active.fx - (dx / slackX) * 100) * 10) / 10))
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round((active.fx - (dx / slackX) * 100) * 10) / 10,
+              ),
+            )
           : active.fx;
       const nextY =
         slackY > 0.5
-          ? Math.max(0, Math.min(100, Math.round((active.fy - (dy / slackY) * 100) * 10) / 10))
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round((active.fy - (dy / slackY) * 100) * 10) / 10,
+              ),
+            )
           : active.fy;
       update({
         ...current.current,
@@ -910,6 +1271,15 @@ export function Editor({
   };
   const lookTools = (
     <>
+      <button
+        aria-label="Product Studio"
+        title="Product Studio"
+        disabled={!bitmap}
+        onClick={() => setProductStudioOpen(true)}
+      >
+        <PackageOpen size={19} aria-hidden="true" />
+        <span>Product Studio</span>
+      </button>
       <button disabled={!bitmap} onClick={() => setLibrary("presets")}>
         <Sparkles size={19} />
         <span>Presets</span>
@@ -920,11 +1290,40 @@ export function Editor({
         onClick={() => setLibrary("recipe")}
       >
         <ClipboardList size={19} />
-        <span>Recipe</span>
+        <span>Edit Recipe</span>
+      </button>
+      <button
+        aria-label="History &amp; Snapshots"
+        title="History &amp; Snapshots"
+        onClick={() => setHistoryOpen(true)}
+      >
+        <History size={19} aria-hidden="true" />
+        <span>History</span>
+      </button>
+      <button
+        aria-label="Checkpoints"
+        title="Versions and checkpoints"
+        onClick={() => setVersionsOpen(true)}
+      >
+        <Milestone size={19} aria-hidden="true" />
+        <span>Versions</span>
       </button>
     </>
   );
+  const curveOpen = tool === "Light" && mode === "Tone Curve";
+  const group: AdjustmentGroupId = curveOpen
+    ? "Tone Curve"
+    : tool === "Light"
+      ? "Light"
+      : mode === "Basic"
+        ? "Color"
+        : mode;
   function categoryReset() {
+    if (tool === "Retouch") {
+      if (edit.retouch?.length && window.confirm("Remove all retouch spots?"))
+        commit({ ...current.current, retouch: [] });
+      return;
+    }
     if (tool === "Brush") {
       brush.reset();
       return;
@@ -940,8 +1339,15 @@ export function Editor({
       });
       return;
     }
+    if (curveOpen && edit.curves) {
+      const next = { ...edit, adjustments: { ...edit.adjustments } };
+      delete next.curves;
+      for (const key of curveKeys) next.adjustments[key] = 0;
+      commit(next);
+      return;
+    }
     resetFields(
-      tool === "Light" || mode === "Basic"
+      (!curveOpen && tool !== "Color") || mode === "Basic"
         ? fields[tool]
         : [
             ...{
@@ -953,114 +1359,138 @@ export function Editor({
           ],
     );
   }
-  function resetFields(keys: Adjustment[]) {
-    const changes = Object.fromEntries(keys.map((k) => [k, 0]));
-    commit({
-      ...current.current,
-      adjustments: { ...current.current.adjustments, ...changes },
-    });
-  }
+  const canRestore =
+    recoveryDraft &&
+    !recoveryConflict(recoveryDraft, session.project) &&
+    edit === session.project.edit &&
+    name === session.project.name;
   return (
     <div className="editor-shell">
       {autosave.error && (
         <div className="storage-warning" role="alert">
           {autosave.error}
           <button onClick={() => void autosave.flush()}>Retry</button>
+          <button onClick={() => void backup()}>Download unsaved .beti</button>
         </div>
       )}
-      <header className="editor-bar">
-        <div className="editor-bar-left">
-          <IconButton
-            label="Back to Home"
-            onClick={() => void autosave.leave(onBack)}
-          >
-            <ArrowLeft size={19} />
-          </IconButton>
-          <div className="editor-name">
-            <input
-              aria-label="Project name"
-              maxLength={100}
-              value={name}
-              onChange={(e) => {
-                const n = e.target.value;
-                setName(n);
-                if (n.trim()) autosave.change({ name: n.trim() });
+      {recoveryDraft && (
+        <div className="recovery-banner" role="status">
+          <span>
+            {canRestore
+              ? "Unsaved changes available"
+              : "Edits differ. Download the draft to restore as a separate project"}{" "}
+            ({new Date(recoveryDraft.updatedAt).toLocaleString()}).
+          </span>
+          <div className="recovery-banner-actions">
+            {canRestore && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={async () => {
+                  const nextName = recoveryName(recoveryDraft, session.project);
+                  commit(recoveryDraft.edit, "Restore edits");
+                  if (nextName !== name) {
+                    setName(nextName);
+                    autosave.change({ name: nextName });
+                  }
+                  setRecoveryDraft(null);
+                  if (await autosave.flush()) {
+                    removePresentedDraft(recoveryDraft);
+                    setToast("Recovered unsaved edits");
+                  }
+                }}
+              >
+                Restore edits
+              </button>
+            )}
+            <button
+              type="button"
+              className="button"
+              onClick={() =>
+                downloadBackup(
+                  session.source,
+                  recoveryDraft.name,
+                  recoveryDraft.edit,
+                ).catch(() =>
+                  setToast(
+                    "Could not download the draft. It is still saved locally.",
+                  ),
+                )
+              }
+            >
+              Download draft .beti
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Discard this local draft? This cannot be undone.",
+                  )
+                )
+                  return;
+                if (!removePresentedDraft(recoveryDraft)) {
+                  setToast(
+                    "Draft changed or storage unavailable. Reopen the project.",
+                  );
+                  return;
+                }
+                setRecoveryDraft(null);
               }}
-              onBlur={() => setName(name.trim() || autosave.name())}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-            />
-            <span aria-live="polite">{autosave.status}</span>
+            >
+              Discard draft
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => setRecoveryDraft(null)}
+            >
+              Dismiss
+            </button>
           </div>
         </div>
-        <div className="editor-bar-center">
-          <IconButton label="Undo" disabled={!history.length} onClick={undo}>
-            <Undo2 size={18} />
-          </IconButton>
-          <IconButton label="Redo" disabled={!redo.length} onClick={forward}>
-            <Redo2 size={18} />
-          </IconButton>
-          <span className="divider" />
-          <button
-            className={"button compare " + (showingOriginal ? "pressed" : "")}
-            onClick={() => {
-              const next = !compare;
-              setCompare(next);
-              if (next) setSplitOpen(false);
-            }}
-            aria-label={compare ? "Show edited photo" : "Show original photo"}
-            aria-pressed={compare}
-          >
-            <Eye size={17} aria-hidden="true" />
-            <span>{showingOriginal ? "Original" : "Compare"}</span>
-          </button>
-          <button
-            className={"button split-compare " + (splitOpen ? "pressed" : "")}
-            onClick={() => {
-              const next = !splitOpen;
-              setSplitOpen(next);
-              if (next) {
-                setCompare(false);
-                setPickingWb(false);
-              }
-            }}
-            aria-label="Split comparison"
-            aria-pressed={splitOpen}
-          >
-            <Columns2 size={16} aria-hidden="true" />
-            <span>Split</span>
-          </button>
-        </div>
-        <div className="editor-bar-right">
-          <IconButton
-            label="Help and shortcuts"
-            onClick={() => setHelpOpen(true)}
-          >
-            <CircleHelp size={18} />
-          </IconButton>
-          <button
-            className="button import-again"
-            onClick={() => void autosave.leave(onImport)}
-          >
-            <ImagePlus size={16} aria-hidden="true" />
-            <span>Import</span>
-          </button>
-          <button
-            className="button primary export"
-            disabled={!bitmap}
-            onClick={() => {
-              if (!customFilename)
-                setFilename((name.trim() || "betistudio") + "-edited");
-              setExportOpen(true);
-            }}
-            aria-label="Export photo"
-          >
-            <Download size={16} aria-hidden="true" />
-            <span>Export</span>
-          </button>
-        </div>
-      </header>
+      )}
+      <EditorToolbar
+        name={name}
+        autosaveStatus={autosave.status}
+        canUndo={history.length > 0}
+        canRedo={redo.length > 0}
+        compare={compare}
+        showingOriginal={showingOriginal}
+        splitOpen={splitOpen}
+        canExport={Boolean(bitmap)}
+        onBack={() => void autosave.leave(onBack)}
+        onNameChange={(n) => {
+          setName(n);
+          if (n.trim()) autosave.change({ name: n.trim() });
+        }}
+        onNameBlur={() => setName(name.trim() || autosave.name())}
+        onUndo={undo}
+        onRedo={forward}
+        onToggleCompare={() => {
+          const next = !compare;
+          setCompare(next);
+          if (next) setSplitOpen(false);
+        }}
+        onToggleSplit={() => {
+          const next = !splitOpen;
+          setSplitOpen(next);
+          if (next) {
+            setCompare(false);
+            setPickingWb(false);
+          }
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
+        onImport={() => void autosave.leave(onImport)}
+        onOpenExport={() => {
+          setExportProgress("");
+          setError("");
+          if (!customFilename)
+            setFilename((name.trim() || "betistudio") + "-edited");
+          setExportOpen(true);
+        }}
+      />
       {error && (
         <div className="editor-error" role="alert">
           {error}
@@ -1074,15 +1504,12 @@ export function Editor({
           {tools.map(({ name: toolName, icon: Icon }) => (
             <button
               key={toolName}
+              aria-pressed={tool === toolName && panel}
               className={tool === toolName ? "active" : ""}
-              onClick={() => {
-                setTool(toolName);
-                setPanel(true);
-                if (toolName !== "Color") setPickingWb(false);
-              }}
+              onClick={() => chooseTool(toolName)}
             >
               <Icon size={20} aria-hidden="true" />
-              <span>{toolName}</span>
+              <span>{toolName === "Brush" ? "Masking" : toolName}</span>
               {toolModified[toolName] && (
                 <i className="edit-dot" aria-hidden="true" />
               )}
@@ -1109,13 +1536,95 @@ export function Editor({
             role="group"
             aria-label="Photo viewport"
             style={{ background: stageBackgrounds[prefs.stageTone] }}
-            data-zoomed={viewport.zoom > 100 || spacePan}
+            data-zoomed={viewport.pannable || spacePan}
             data-reframe={canReframe || undefined}
             data-eyedropper={pickingWb || undefined}
             data-painting={painting}
             {...(pickingWb ? {} : canReframe ? cropEvents : viewport.events)}
             {...(painting ? brush.events : {})}
+            onPointerDownCapture={(e) => {
+              tapStart.current = { x: e.clientX, y: e.clientY };
+            }}
             onClick={(e) => {
+              if (
+                pick &&
+                !showingOriginal &&
+                !splitOpen &&
+                canvas.current &&
+                !pickingWb
+              ) {
+                if (
+                  !tapStart.current ||
+                  Math.hypot(
+                    tapStart.current.x - e.clientX,
+                    tapStart.current.y - e.clientY,
+                  ) > 5
+                )
+                  return;
+                const box = canvas.current.getBoundingClientRect();
+                const x = (e.clientX - box.left) / box.width,
+                  y = (e.clientY - box.top) / box.height;
+                if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
+                if (pick === "inspect" || pick === "range") {
+                  const request = ++pickRequest.current;
+                  const pending = clean.current;
+                  void pending
+                    ?.then((out) => {
+                      if (
+                        !out ||
+                        pending !== clean.current ||
+                        request !== pickRequest.current
+                      )
+                        return;
+                      const c = sampleCanvasColor(
+                        out,
+                        Math.floor(x * out.width),
+                        Math.floor(y * out.height),
+                        0,
+                      );
+                      if (!c) {
+                        setToast("Transparent pixel");
+                        return;
+                      }
+                      const { r, g, b, hex } = c;
+                      setReading(hex + " RGB (" + [r, g, b].join(", ") + ")");
+                      setToast(hex + " RGB (" + [r, g, b].join(", ") + ")");
+                      if (pick === "range") {
+                        brush.controls.insert({
+                          kind: "Color",
+                          r,
+                          g,
+                          b,
+                          tolerance: 35,
+                          feather: 15,
+                        });
+                        setPick(null);
+                      }
+                    })
+                    .catch(() => setToast("Preview unavailable"));
+                } else if (!source) setSource({ x, y });
+                else if ((edit.retouch?.length ?? 0) < 1000)
+                  commit(
+                    {
+                      ...edit,
+                      retouch: [
+                        ...(edit.retouch ?? []),
+                        {
+                          ...spot,
+                          id: crypto.randomUUID(),
+                          mode: pick,
+                          sourceX: source.x,
+                          sourceY: source.y,
+                          targetX: x,
+                          targetY: y,
+                        },
+                      ],
+                    },
+                    pick === "clone" ? "Clone spot" : "Heal spot",
+                  );
+                else setToast("Spot limit reached");
+                return;
+              }
               if (!pickingWb || !bitmap || !canvas.current || !matrix.current)
                 return;
               const rect = canvas.current.getBoundingClientRect();
@@ -1130,7 +1639,9 @@ export function Editor({
                 ((e.clientX - rect.left) * canvas.current.width) / rect.width;
               const cy =
                 ((e.clientY - rect.top) * canvas.current.height) / rect.height;
-              const pt = matrix.current.inverse().transformPoint({ x: cx, y: cy });
+              const pt = matrix.current
+                .inverse()
+                .transformPoint({ x: cx, y: cy });
               const solved = sampleBitmapNeutral(bitmap, pt.x, pt.y);
               if (!solved) {
                 setWbNotice(
@@ -1185,11 +1696,28 @@ export function Editor({
               aria-label="Edited photo preview"
               style={viewport.style}
             />
+            {pick && source && canvasBox && (
+              <span
+                aria-label="Spot source"
+                style={{
+                  position: "absolute",
+                  pointerEvents: "none",
+                  width: 14,
+                  height: 14,
+                  border: "2px solid white",
+                  boxShadow: "0 0 0 1px black",
+                  borderRadius: "50%",
+                  left: canvasBox.left + source.x * canvasBox.width - 7,
+                  top: canvasBox.top + source.y * canvasBox.height - 7,
+                }}
+              />
+            )}
             {tool === "Crop" &&
               bitmap &&
               !showingOriginal &&
               !splitOpen &&
               canvasBox &&
+              !pixelZoom &&
               viewport.zoom === 100 && (
                 <div
                   className="crop-overlay"
@@ -1300,108 +1828,80 @@ export function Editor({
                   ))}
                 </div>
               )}
-            {painting &&
-              brushCursor &&
-              !brush.controls.mask.gradient && (
-                <span
-                  className={
-                    "brush-cursor" +
-                    (brush.mode === "Erase" ? " is-erase" : "")
-                  }
-                  aria-hidden="true"
-                  style={{
-                    left: brushCursor.x,
-                    top: brushCursor.y,
-                    width: brushCursor.diameter,
-                    height: brushCursor.diameter,
-                  }}
-                />
-              )}
+            {painting && brushCursor && !brush.controls.mask.gradient && (
+              <span
+                className={
+                  "brush-cursor" + (brush.mode === "Erase" ? " is-erase" : "")
+                }
+                aria-hidden="true"
+                style={{
+                  left: brushCursor.x,
+                  top: brushCursor.y,
+                  width: brushCursor.diameter,
+                  height: brushCursor.diameter,
+                }}
+              />
+            )}
             {showingOriginal && (
               <span className="original-badge">Original color</span>
             )}
-            {splitOpen &&
-              !showingOriginal &&
-              bitmap &&
-              canvasBox &&
-              viewport.zoom === 100 && (
-                <div
-                  className="split-overlay"
-                  style={{
-                    left: canvasBox.left,
-                    top: canvasBox.top,
-                    width: canvasBox.width,
-                    height: canvasBox.height,
-                  }}
-                >
-                  <span className="split-tag before">Original</span>
-                  <span className="split-tag after">Edited</span>
-                  <div
-                    className="split-divider"
-                    role="slider"
-                    tabIndex={0}
-                    aria-label="Before and after split divider"
-                    aria-valuemin={5}
-                    aria-valuemax={95}
-                    aria-valuenow={Math.round(splitPos)}
-                    style={{ left: `${splitPos}%` }}
-                    onKeyDown={(e) => {
-                      const step = e.shiftKey ? 10 : 2;
-                      if (e.key === "ArrowLeft") {
-                        e.preventDefault();
-                        setSplitPos((p) => Math.max(5, p - step));
-                      } else if (e.key === "ArrowRight") {
-                        e.preventDefault();
-                        setSplitPos((p) => Math.min(95, p + step));
-                      }
-                    }}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      splitDrag.current = e.pointerId;
-                    }}
-                    onPointerMove={(e) => {
-                      if (splitDrag.current !== e.pointerId || !canvasBox)
-                        return;
-                      e.stopPropagation();
-                      const stageEl = canvas.current?.parentElement;
-                      if (!stageEl) return;
-                      const sRect = stageEl.getBoundingClientRect();
-                      const relX =
-                        ((e.clientX - sRect.left - canvasBox.left) /
-                          canvasBox.width) *
-                        100;
-                      setSplitPos(Math.max(5, Math.min(95, relX)));
-                    }}
-                    onPointerUp={(e) => {
-                      if (splitDrag.current === e.pointerId)
-                        splitDrag.current = null;
-                    }}
-                    onPointerCancel={() => {
-                      splitDrag.current = null;
-                    }}
-                  >
-                    <span className="split-knob" aria-hidden="true">
-                      ‹ ›
-                    </span>
-                  </div>
-                </div>
-              )}
+            {splitOpen && !showingOriginal && bitmap && canvasBox && (
+              <CompareOverlay
+                canvasBox={canvasBox}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                getStageRect={() =>
+                  canvas.current?.parentElement?.getBoundingClientRect() ?? null
+                }
+              />
+            )}
             {!bitmap && !error && (
               <span className="stage-loading">Loading photo…</span>
             )}
           </div>
           <div className="stage-bottom">
-            <span>Preview</span>
+            <span>
+              {compareSnapshot
+                ? `Comparing: ${compareSnapshot.name}`
+                : viewport.oneToOne
+                  ? "1:1 Pixels"
+                  : "Preview"}
+            </span>
             <div className="zoom">
               <IconButton label="Zoom out" onClick={() => viewport.step(-0.25)}>
                 <Minus size={15} />
               </IconButton>
-              <span>{viewport.zoom}%</span>
+              <span>
+                {pixelZoom
+                  ? viewport.zoom + "%"
+                  : displayZoom === null
+                    ? "Fit"
+                    : displayZoom + "%"}
+              </span>
               <IconButton label="Zoom in" onClick={() => viewport.step(0.25)}>
                 <Plus size={15} />
               </IconButton>
-              <IconButton label="Fit photo" onClick={viewport.reset}>
+              <button
+                type="button"
+                className={"icon-btn" + (viewport.oneToOne ? " pressed" : "")}
+                style={{
+                  width: "auto",
+                  padding: "0 6px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+                aria-pressed={viewport.oneToOne}
+                title="True 1:1 pixel inspection (1)"
+                onClick={togglePixels}
+              >
+                1:1
+              </button>
+              <IconButton
+                label="Fit photo"
+                onClick={() => {
+                  viewport.reset();
+                }}
+              >
                 <Maximize size={15} />
               </IconButton>
             </div>
@@ -1412,9 +1912,27 @@ export function Editor({
           <div className="inspector-title">
             <div>
               <span>ADJUST</span>
-              <h2>{tool}</h2>
+              <h2>{tool === "Brush" ? "Masking" : tool}</h2>
             </div>
             <div>
+              {(tool === "Light" || tool === "Color") && (
+                <button
+                  type="button"
+                  className="reset-link"
+                  aria-pressed={disabledGroups.has(group)}
+                  onClick={() => {
+                    const gid = group;
+                    setDisabledGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(gid)) next.delete(gid);
+                      else next.add(gid);
+                      return next;
+                    });
+                  }}
+                >
+                  {disabledGroups.has(group) ? "Enable" : "Bypass"}
+                </button>
+              )}
               <button className="reset-link" onClick={categoryReset}>
                 Reset
               </button>
@@ -1434,6 +1952,25 @@ export function Editor({
                 clipping={clipping}
                 onToggleClipping={() => setClipping(!clipping)}
               />
+              {tool === "Light" && (
+                <div className="color-tabs">
+                  <button
+                    aria-pressed={!curveOpen}
+                    onClick={() => setMode("Basic")}
+                  >
+                    Tone
+                  </button>
+                  <button
+                    aria-pressed={curveOpen}
+                    onClick={() => setMode("Tone Curve")}
+                  >
+                    Tone Curve
+                    {modeModified["Tone Curve"] && (
+                      <i className="edit-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
               {tool === "Color" && (
                 <div className="color-tabs modes">
                   {colorModes.map((tab) => (
@@ -1441,6 +1978,7 @@ export function Editor({
                       key={tab}
                       aria-pressed={tab === mode}
                       onClick={() => {
+                        if (tab === "Tone Curve") chooseTool("Light");
                         setMode(tab);
                         if (tab !== "Basic") setPickingWb(false);
                       }}
@@ -1453,11 +1991,30 @@ export function Editor({
                   ))}
                 </div>
               )}
+              {tool === "Detail" && (
+                <div className="quick-edit-actions">
+                  <button
+                    type="button"
+                    disabled={!bitmap}
+                    onClick={() => setAdvancedToolsOpen(true)}
+                  >
+                    Denoise / LUT…
+                  </button>
+                </div>
+              )}
+              {tool === "Detail" && (
+                <p className="group-help">
+                  Sharpening follows Color bypass. Color is{" "}
+                  {disabledGroups.has("Color") ? "bypassed" : "enabled"}.
+                </p>
+              )}
               {tool === "Color" && mode === "Basic" && (
                 <div className="wb-bar">
                   <button
                     type="button"
-                    className={"button wb-picker" + (pickingWb ? " pressed" : "")}
+                    className={
+                      "button wb-picker" + (pickingWb ? " pressed" : "")
+                    }
                     aria-pressed={pickingWb}
                     disabled={!bitmap}
                     onClick={() => {
@@ -1483,8 +2040,72 @@ export function Editor({
                   )}
                 </div>
               )}
-              {tool === "Brush" ? (
+              {tool === "Retouch" ? (
+                <section className="retouch-controls">
+                  <p className="group-help">
+                    Choose a tool, then tap the photo. Undo removes the last
+                    edit.
+                  </p>
+                  <div className="quick-edit-actions">
+                    {(["inspect", "heal", "clone"] as const).map((m) => (
+                      <button
+                        key={m}
+                        aria-pressed={pick === m}
+                        onClick={() => startPick(m)}
+                      >
+                        {
+                          {
+                            inspect: "Inspect color",
+                            heal: "Heal spot",
+                            clone: "Clone stamp",
+                          }[m]
+                        }
+                      </button>
+                    ))}
+                  </div>
+                  {reading && <output>Rendered pixel {reading}</output>}
+                  {(pick === "clone" || pick === "heal") && (
+                    <>
+                      <p>
+                        {source
+                          ? "Tap targets or drag to pan."
+                          : "Tap a source on the photo."}
+                      </p>
+                      <button
+                        className="button"
+                        onClick={() => setSource(null)}
+                      >
+                        Reselect source
+                      </button>
+                      {(["radiusPct", "opacity", "feather"] as const).map(
+                        (k) => (
+                          <label key={k}>
+                            {k === "radiusPct" ? "Radius" : k} {spot[k]}%
+                            <input
+                              type="range"
+                              min={
+                                k === "radiusPct"
+                                  ? 0.5
+                                  : k === "opacity"
+                                    ? 10
+                                    : 0
+                              }
+                              max={k === "radiusPct" ? 15 : 100}
+                              step={k === "radiusPct" ? 0.5 : 1}
+                              value={spot[k]}
+                              onChange={(e) =>
+                                setSpot({ ...spot, [k]: +e.target.value })
+                              }
+                            />
+                          </label>
+                        ),
+                      )}
+                    </>
+                  )}
+                </section>
+              ) : tool === "Brush" ? (
                 <BrushPanel
+                  pickColor={() => startPick("range")}
                   controls={brush.controls}
                   begin={begin}
                   end={end}
@@ -1531,10 +2152,8 @@ export function Editor({
                     )}
                     {edit.ratio === "free" &&
                       frameControl("height", "Height (%)", 5)}
-                    {slackX > 0.5 &&
-                      frameControl("x", "Horizontal position")}
-                    {slackY > 0.5 &&
-                      frameControl("y", "Vertical position")}
+                    {slackX > 0.5 && frameControl("x", "Horizontal position")}
+                    {slackY > 0.5 && frameControl("y", "Vertical position")}
                   </div>
                   <div className="geometry">
                     <button
@@ -1579,7 +2198,7 @@ export function Editor({
                     </button>
                   </div>
                 </div>
-              ) : tool === "Color" && mode !== "Basic" ? (
+              ) : (tool === "Color" || tool === "Light") && mode !== "Basic" ? (
                 <AdvancedColor
                   mode={mode}
                   values={edit.adjustments}
@@ -1616,85 +2235,135 @@ export function Editor({
                           className="adjust"
                           data-modified={modified || undefined}
                         >
-                        <div className="adjust-head">
-                          <label
-                            htmlFor={key}
+                          <div className="adjust-head">
+                            <label
+                              htmlFor={key}
+                              onDoubleClick={() => resetValue(key)}
+                            >
+                              {label(key)}
+                            </label>
+                            <div>
+                              <AdjustmentNumber
+                                name={label(key)}
+                                min={
+                                  key === "exposure"
+                                    ? -3
+                                    : key === "sharpening"
+                                      ? 0
+                                      : -100
+                                }
+                                max={key === "exposure" ? 3 : 100}
+                                step={key === "exposure" ? 0.05 : 1}
+                                value={edit.adjustments[key]}
+                                begin={begin}
+                                end={end}
+                                change={(value) => setValue(key, value)}
+                              />
+                              <button
+                                className="mini-reset"
+                                aria-label={`Reset ${label(key)}`}
+                                onClick={() => resetValue(key)}
+                              >
+                                <RotateCcw size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                          <input
+                            id={key}
+                            type="range"
+                            min={
+                              key === "exposure"
+                                ? -3
+                                : key === "sharpening"
+                                  ? 0
+                                  : -100
+                            }
+                            max={key === "exposure" ? 3 : 100}
+                            step={key === "exposure" ? 0.05 : 1}
+                            value={edit.adjustments[key]}
                             onDoubleClick={() => resetValue(key)}
-                          >
-                            {label(key)}
-                          </label>
-                          <div>
-                            <input
-                              type="number"
-                              aria-label={`${label(key)} value`}
-                              min={
+                            onPointerDown={begin}
+                            onPointerUp={end}
+                            onPointerCancel={end}
+                            onKeyDown={begin}
+                            onKeyUp={end}
+                            onBlur={end}
+                            onWheel={(e) => {
+                              if (document.activeElement !== e.currentTarget)
+                                return;
+                              e.preventDefault();
+                              const baseStep = key === "exposure" ? 0.05 : 1;
+                              const step = e.shiftKey ? baseStep : baseStep * 2;
+                              const minVal =
                                 key === "exposure"
                                   ? -3
                                   : key === "sharpening"
                                     ? 0
-                                    : -100
-                              }
-                              max={key === "exposure" ? 3 : 100}
-                              step={key === "exposure" ? 0.05 : 1}
-                              value={edit.adjustments[key]}
-                              onFocus={begin}
-                              onBlur={end}
-                              onChange={(e) =>
-                                setValue(
-                                  key,
-                                  Math.max(
-                                    key === "exposure"
-                                      ? -3
-                                      : key === "sharpening"
-                                        ? 0
-                                        : -100,
-                                    Math.min(
-                                      key === "exposure" ? 3 : 100,
-                                      Number(e.target.value),
-                                    ),
+                                    : -100;
+                              const maxVal = key === "exposure" ? 3 : 100;
+                              const dir = e.deltaY < 0 ? 1 : -1;
+                              const nextVal = Math.max(
+                                minVal,
+                                Math.min(
+                                  maxVal,
+                                  Number(
+                                    (
+                                      edit.adjustments[key] +
+                                      dir * step
+                                    ).toFixed(2),
                                   ),
-                                )
-                              }
-                            />
-                            <button
-                              className="mini-reset"
-                              aria-label={`Reset ${label(key)}`}
-                              onClick={() => resetValue(key)}
-                            >
-                              <RotateCcw size={13} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                        <input
-                          id={key}
-                          type="range"
-                          min={
-                            key === "exposure"
-                              ? -3
-                              : key === "sharpening"
-                                ? 0
-                                : -100
-                          }
-                          max={key === "exposure" ? 3 : 100}
-                          step={key === "exposure" ? 0.05 : 1}
-                          value={edit.adjustments[key]}
-                          onDoubleClick={() => resetValue(key)}
-                          onPointerDown={begin}
-                          onPointerUp={end}
-                          onPointerCancel={end}
-                          onKeyDown={begin}
-                          onKeyUp={end}
-                          onBlur={end}
-                          onChange={(e) =>
-                            setValue(key, Number(e.target.value))
-                          }
-                        />
+                                ),
+                              );
+                              commit({
+                                ...current.current,
+                                adjustments: {
+                                  ...current.current.adjustments,
+                                  [key]: nextVal,
+                                },
+                              });
+                            }}
+                            onChange={(e) =>
+                              setValue(key, Number(e.target.value))
+                            }
+                          />
                         </div>
                       </div>
                     );
                   })}
                 </div>
               )}
+              {curveOpen && (
+                <PointCurve
+                  edit={edit}
+                  begin={begin}
+                  end={end}
+                  commit={commit}
+                  change={update}
+                />
+              )}
+              {pick && (
+                <div className="quick-edit-actions">
+                  <button onClick={() => startPick(null)}>Done sampling</button>
+                </div>
+              )}
+              <details className="backup-option">
+                <summary>Selective copy and paste</summary>
+                <div className="quick-edit-actions" style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectiveMode("copy")}
+                  >
+                    Selective copy…
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!loadSelectiveClipboard()}
+                    onClick={() => setSelectiveMode("paste")}
+                  >
+                    Selective paste…
+                  </button>
+                </div>
+              </details>
             </div>
           )}
           {panel && (
@@ -1716,7 +2385,11 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
-              <button onClick={() => commit(initialEdit())}>
+              <button
+                className="danger"
+                title="Reset all edits (Undo available)"
+                onClick={() => commit(initialEdit())}
+              >
                 Reset all edits
               </button>
             </div>
@@ -1727,14 +2400,12 @@ export function Editor({
         {tools.map(({ name: toolName, icon: Icon }) => (
           <button
             key={toolName}
+            aria-pressed={tool === toolName && panel}
             className={tool === toolName ? "active" : ""}
-            onClick={() => {
-              setTool(toolName);
-              setPanel(true);
-            }}
+            onClick={() => chooseTool(toolName)}
           >
             <Icon size={19} aria-hidden="true" />
-            <span>{toolName}</span>
+            <span>{toolName === "Brush" ? "Masking" : toolName}</span>
             {toolModified[toolName] && (
               <i className="edit-dot" aria-hidden="true" />
             )}
@@ -1743,12 +2414,119 @@ export function Editor({
         {lookTools}
       </nav>
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {productStudioOpen && bitmap && (
+        <ProductStudioDialog
+          bitmap={bitmap}
+          edit={effectiveEdit}
+          projectName={name}
+          onClose={() => {
+            setProductStudioOpen(false);
+            if (initialStudio)
+              requestAnimationFrame(() => {
+                if (document.activeElement === document.body)
+                  document
+                    .querySelector<HTMLElement>(".editor-bar .icon-btn")
+                    ?.focus();
+              });
+          }}
+        />
+      )}
+      {advancedToolsOpen && (
+        <AdvancedToolsDialog
+          edit={current.current}
+          begin={begin}
+          end={end}
+          onChange={(next, lbl) =>
+            interacting ? update(next) : commit(next, lbl)
+          }
+          onClose={() => setAdvancedToolsOpen(false)}
+        />
+      )}
+      {historyOpen && (
+        <HistorySnapshotsDialog
+          projectForHistory={autosave.projectForHistory}
+          projectId={session.project.id}
+          currentEdit={current.current}
+          historyEntries={historyEntries}
+          redoEntries={redoEntries}
+          compareSnapshotId={compareSnapshot?.id ?? null}
+          onJumpHistory={jumpHistory}
+          onApplySnapshot={(snapEdit, snapName) => {
+            commit(snapEdit, `Snapshot: ${snapName}`);
+            setToast(`Restored snapshot "${snapName}"`);
+          }}
+          onCompareSnapshot={(snap) => {
+            setCompareSnapshot(snap);
+            if (!snap) setSplitOpen(false);
+            if (snap) {
+              setSplitOpen(true);
+              setCompare(false);
+              setToast(`Comparing with "${snap.name}"`);
+            }
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+      {selectiveMode && (
+        <SelectiveCopyDialog
+          mode={selectiveMode}
+          initialCategories={
+            selectiveMode === "paste"
+              ? (loadSelectiveClipboard()?.categories ?? ["light", "color"])
+              : [
+                  "light",
+                  "whiteBalance",
+                  "color",
+                  "hsl",
+                  "curves",
+                  "grading",
+                  "effects",
+                ]
+          }
+          onConfirm={(cats: CopyCategory[]) => {
+            if (selectiveMode === "copy") {
+              const payload = extractSelectiveCopy(current.current, cats);
+              saveSelectiveClipboard(payload);
+              setToast(
+                `Copied ${cats.length} group${cats.length === 1 ? "" : "s"}`,
+              );
+            } else {
+              const clip = loadSelectiveClipboard();
+              if (!clip) return;
+              commit(
+                applySelectivePaste(current.current, clip, cats),
+                `Selective paste (${cats.length} groups)`,
+              );
+              setToast(
+                `Pasted ${cats.length} group${cats.length === 1 ? "" : "s"}`,
+              );
+            }
+          }}
+          onClose={() => setSelectiveMode(null)}
+        />
+      )}
+      {versionsOpen && (
+        <VersionsDialog
+          projectForHistory={autosave.projectForHistory}
+          projectId={session.project.id}
+          currentEdit={current.current}
+          onRestore={(restoredEdit, label) => {
+            commit(restoredEdit);
+            setToast(`Restored "${label}"`);
+          }}
+          onClose={() => setVersionsOpen(false)}
+        />
+      )}
       {library && bitmap && (
         <Looks
           image={bitmap}
           edit={edit}
           start={library}
-          close={() => setLibrary(null)}
+          onPreview={setLookPreview}
+          close={() => {
+            setLookPreview(undefined);
+            setLibrary(null);
+          }}
           onApply={(adjustments) => {
             setCompare(false);
             commit({ ...current.current, adjustments });
@@ -1756,208 +2534,59 @@ export function Editor({
         />
       )}
       {exportOpen && (
-        <dialog
-          ref={exportDialog}
-          className="export-dialog"
-          aria-labelledby="export-title"
-          onCancel={(e) => {
-            e.preventDefault();
-            if (!busy) setExportOpen(false);
+        <ExportDialog
+          crop={crop}
+          exportPreviewUrl={exportPreviewUrl}
+          filename={filename}
+          zipPattern={zipPattern}
+          zipArchive={zipArchive}
+          format={format}
+          size={size}
+          longEdge={longEdge}
+          quality={quality}
+          frameStyle={frameStyle}
+          matteColor={matteColor}
+          brandKit={brandKit}
+          onKit={(kit) => {
+            setBrandKit(kit);
+            setApplyBrand(hasBrandContent(kit));
           }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !busy) setExportOpen(false);
+          applyBrand={applyBrand}
+          invalid={invalid}
+          output={output}
+          estimatedBytes={estimatedBytes}
+          enlarged={Boolean(
+            crop &&
+            size === "custom" &&
+            longEdge > Math.max(crop.width, crop.height),
+          )}
+          busy={busy}
+          progressLabel={exportProgress || error}
+          clearResult={() => { setExportProgress(""); setError(""); }}
+          canShareFiles={canShareFiles}
+          targetSizeKB={targetSizeKB}
+          onTargetSizeKBChange={setTargetSizeKB}
+          onExportMultiSize={(profiles) => void handleExportMultiSize(profiles)}
+          onClose={() => setExportOpen(false)}
+          onCancelExport={cancelExport}
+          onBackup={() => void backup()}
+          onFilenameChange={(v) => {
+            setCustomFilename(true);
+            setFilename(v);
           }}
-        >
-          <div className="export-dialog-inner">
-            <h2 id="export-title">Export photo</h2>
-            {exportPreviewUrl && (
-              <div className="export-preview-box">
-                <img
-                  src={exportPreviewUrl}
-                  alt="Export layout and frame preview"
-                />
-              </div>
-            )}
-            <details className="backup-option">
-              <summary>Project backup</summary>
-              <p>
-                Includes your original photo, its metadata and editable
-                settings. Restore the .beti file from Home.
-              </p>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() => void backup()}
-              >
-                Download backup
-              </button>
-            </details>
-            <label>
-              File name
-              <input
-                value={filename}
-                onChange={(e) => {
-                  setCustomFilename(true);
-                  setFilename(e.target.value);
-                }}
-              />
-            </label>
-            <label>
-              Format
-              <select
-                value={format}
-                onChange={(e) => setFormat(e.target.value)}
-              >
-                <option value="image/jpeg">JPEG</option>
-                <option value="image/png">PNG</option>
-                <option value="image/webp">WebP</option>
-              </select>
-            </label>
-            <label>
-              Long edge
-              <select value={size} onChange={(e) => setSize(e.target.value)}>
-                <option value="1080">1080 px</option>
-                <option value="2048">2048 px</option>
-                <option value="original">Original resolution</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            {size === "custom" && (
-              <label>
-                Long edge (px)
-                <input
-                  type="number"
-                  min="1"
-                  max="10000"
-                  value={longEdge || ""}
-                  onChange={(e) => setLongEdge(Number(e.target.value))}
-                />
-              </label>
-            )}
-            {format !== "image/png" && (
-              <label>
-                Quality: {quality}%
-                <input
-                  type="range"
-                  min="50"
-                  max="100"
-                  value={quality}
-                  onChange={(e) => setQuality(Number(e.target.value))}
-                />
-              </label>
-            )}
-            <label>
-              Layout &amp; social template
-              <select
-                aria-label="Social frame & border"
-                value={frameStyle}
-                onChange={(e) => {
-                  const nextStyle = e.target.value as FrameStyle;
-                  setFrameStyle(nextStyle);
-                  if (nextStyle === "marketplace-1x1") setMatteColor("white");
-                }}
-              >
-                <option value="none">None (exact photo)</option>
-                <option value="polaroid-4x5">
-                  Polaroid 4:5 caption card
-                </option>
-                <option value="marketplace-1x1">
-                  Marketplace 1:1 catalog square
-                </option>
-                <option value="social-4x5">Instagram 4:5 portrait matte</option>
-                <option value="social-1x1">Square 1:1 gallery matte</option>
-                <option value="story-blur-9x16">
-                  Story 9:16 blurred photo backdrop
-                </option>
-                <option value="social-9x16">Story 9:16 solid matte</option>
-                <option value="border-4">Thin border (4%)</option>
-                <option value="border-8">Gallery matte (8%)</option>
-              </select>
-            </label>
-            {frameStyle !== "none" && frameStyle !== "story-blur-9x16" && (
-              <div className="export-matte-tones">
-                <span>Matte color</span>
-                <div className="color-tabs" role="group" aria-label="Matte color">
-                  {(
-                    [
-                      ["white", "White"],
-                      ["linen", "Salt Linen"],
-                      ["charcoal", "Charcoal"],
-                    ] as [MatteColor, string][]
-                  ).map(([c, title]) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-pressed={matteColor === c}
-                      onClick={() => setMatteColor(c)}
-                    >
-                      {title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {hasBrandContent(brandKit) && (
-              <label className="export-brand-toggle">
-                <input
-                  type="checkbox"
-                  checked={applyBrand}
-                  onChange={(e) => setApplyBrand(e.target.checked)}
-                />
-                <span>
-                  Include Brand Kit watermark
-                  {brandKit.text.trim() ? ` (${brandKit.text.trim()})` : ""}
-                </span>
-              </label>
-            )}
-            <p role="status">
-              {invalid
-                ? "Choose a whole number from 1 to 10,000 px, up to 24 MP."
-                : output &&
-                  output.width +
-                    " × " +
-                    output.height +
-                    " px" +
-                    (estimatedBytes
-                      ? " · ~" +
-                        (estimatedBytes < 1024 * 1024
-                          ? Math.max(1, Math.round(estimatedBytes / 1024)) + " KB"
-                          : (estimatedBytes / (1024 * 1024)).toFixed(1) + " MB")
-                      : "")}{" "}
-              {crop &&
-              size === "custom" &&
-              longEdge > Math.max(crop.width, crop.height)
-                ? "Enlarged from source."
-                : ""}
-            </p>
-            <div className="export-actions">
-              <button
-                className="button"
-                onClick={() => setExportOpen(false)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              {canShareFiles && (
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => void sharePhoto()}
-                  disabled={busy || invalid}
-                >
-                  <Share2 size={15} aria-hidden="true" /> Share
-                </button>
-              )}
-              <button
-                className="button primary"
-                onClick={() => void exportPhoto()}
-                disabled={busy || invalid}
-              >
-                {busy ? "Exporting…" : "Download"}
-              </button>
-            </div>
-          </div>
-        </dialog>
+          onFormatChange={setFormat}
+          onSizeChange={setSize}
+          onLongEdgeChange={setLongEdge}
+          onQualityChange={setQuality}
+          onFrameStyleChange={(nextStyle) => {
+            setFrameStyle(nextStyle);
+            if (nextStyle === "marketplace-1x1") setMatteColor("white");
+          }}
+          onMatteColorChange={setMatteColor}
+          onApplyBrandChange={setApplyBrand}
+          onShare={() => void sharePhoto()}
+          onDownload={() => void exportPhoto()}
+        />
       )}
     </div>
   );

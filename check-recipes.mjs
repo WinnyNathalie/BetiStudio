@@ -39,7 +39,17 @@ try {
       await button("Edit photo").waitFor();
       await open();
       await button("Presets").click();
-      await button("My warm look").click();
+      const warm = (name) =>
+        dialog
+          .getByRole("group", { name, exact: true })
+          .getByRole("button", { name: "My warm look", exact: true });
+      const primary = warm("Preset list");
+      const recent = warm("Recent presets");
+      await expect(primary).toBeVisible();
+      await recent.click();
+      await expect(primary).toHaveAttribute("aria-pressed", "true");
+      await primary.click();
+      await expect(recent).toHaveAttribute("aria-pressed", "true");
       const download = page.waitForEvent("download");
       await button("Export preset").click();
       const path = await (await download).path();

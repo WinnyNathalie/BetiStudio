@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { computeFramedDimensions } from "./brand";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  computeFramedDimensions,
+  defaultBrandKit,
+  loadBrandKit,
+  saveBrandKit,
+  type FrameStyle,
+} from "./brand";
 import { parsePresetBundle, serializePresetBundle } from "./prefs";
 
 describe("computeFramedDimensions", () => {
@@ -88,5 +94,69 @@ describe("preset library bundle", () => {
       favorites: [],
     });
     expect(() => parsePresetBundle(bad)).toThrow();
+  });
+});
+
+describe("Brand Kit persistence and all frame styles (BUG-02 & BUG-04)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("persists logos larger than 400 KB and surfaces quota errors cleanly", () => {
+    const store = new Map<string, string>();
+    const mockStorage: Storage = {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (k: string) => store.get(k) ?? null,
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    vi.stubGlobal("localStorage", mockStorage);
+
+    const largeLogo = "data:image/png;base64," + "A".repeat(470_000);
+    saveBrandKit({ ...defaultBrandKit, text: "Studio", logoDataUrl: largeLogo });
+    const loaded = loadBrandKit();
+    expect(loaded.logoDataUrl.length).toBe(largeLogo.length);
+    expect(loaded.text).toBe("Studio");
+
+    vi.spyOn(mockStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota", "QuotaExceededError");
+    });
+    expect(() => saveBrandKit({ ...defaultBrandKit, logoDataUrl: largeLogo })).toThrow(
+      /storage full/i,
+    );
+
+    mockStorage.getItem = () => "{corrupted";
+    expect(loadBrandKit()).toEqual(defaultBrandKit);
+  });
+
+  it("computes positive canvas and photo bounds for all 9 frame styles", () => {
+    const styles: FrameStyle[] = [
+      "none",
+      "border-4",
+      "border-8",
+      "polaroid-4x5",
+      "marketplace-1x1",
+      "social-4x5",
+      "social-1x1",
+      "social-9x16",
+      "story-blur-9x16",
+    ];
+    for (const style of styles) {
+      const res = computeFramedDimensions(1200, 900, style);
+      expect(res.canvasWidth).toBeGreaterThan(0);
+      expect(res.canvasHeight).toBeGreaterThan(0);
+      expect(res.drawWidth).toBeGreaterThan(0);
+      expect(res.drawHeight).toBeGreaterThan(0);
+      expect(res.drawX + res.drawWidth).toBeLessThanOrEqual(res.canvasWidth);
+      expect(res.drawY + res.drawHeight).toBeLessThanOrEqual(res.canvasHeight);
+    }
   });
 });

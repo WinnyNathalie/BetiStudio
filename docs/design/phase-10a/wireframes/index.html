@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BetiStudio · Phase 10A design prototypes</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f1ec;color:#16263a;font:16px/1.55 system-ui;margin:0 auto;padding:4vw;max-width:1350px}h1,h2{letter-spacing:-.035em;line-height:1.2}h1{font-size:clamp(28px,4vw,54px);margin:12px 0}small{letter-spacing:.15em;font-weight:bold}a,summary{color:#284e75;cursor:pointer}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px}nav a{border-top:1px solid #b6bec5;padding:8px 0}section{padding:30px 0;border-top:2px solid #243b55;margin-top:40px}p{max-width:85ch}details{margin-bottom:18px}.shell{background:white;border:1px solid #758697;border-radius:10px;overflow:hidden;font-size:14px}header,footer{padding:16px 20px;font-weight:650;white-space:pre-wrap}header{border-bottom:1px solid #ccd2d6}footer{background:#243b55;color:white;text-align:right}.body{display:flex;height:clamp(330px,49vh,580px)}aside,.panel{padding:18px;overflow:auto}aside{width:17%;color:#365478;background:#e9e6e0;line-height:2;font-weight:600}.canvas{background:#c5c6c6;display:grid;place-items:center;flex:1;min-width:0}.photo{display:grid;place-items:center;width:min(76%,195px);aspect-ratio:3/4;background:#e9ebed;border:1px dashed #647183;color:#365478;text-align:center}.square{aspect-ratio:1}.panel{flex:1}.canvas+.panel{flex:0 0 32%}.panel div{border-bottom:1px solid #ccd2d6;padding:14px 0;white-space:pre-wrap}.panel div:first-child{font-weight:bold}a:focus-visible,summary:focus-visible{outline:3px solid #155ca0}
+@media(max-width:850px){.body{height:auto;display:block}aside{width:100%;line-height:1.55}aside br{display:none}aside br:after{content:' '}.canvas{padding:12px}.photo{width:108px}.panel{max-height:260px}header,footer,aside,.panel{padding:12px}}
+@media print{nav,section>a{display:none}section{break-inside:avoid}body{padding:0}.body{height:auto;min-height:300px}}
+</style>
+<body id="top"><small>BETISTUDIO &nbsp; / &nbsp; PHASE 10A</small>
+<h1>Design prototypes</h1>
+<p>16 layout studies for review. These are static diagrams. Only the index, notes and return links navigate. The image area is a placeholder. Resize to inspect stacking. For options B, see <a href="README.md">the alternative sketches</a>.</p>
+<nav><a href="#v1">01 &nbsp; Home</a>
+<a href="#v2">02 &nbsp; Projects</a>
+<a href="#v3">03 &nbsp; Trash</a>
+<a href="#v4">04 &nbsp; Editor · Light</a>
+<a href="#v5">05 &nbsp; Editor · Color</a>
+<a href="#v6">06 &nbsp; Editor · Masking</a>
+<a href="#v7">07 &nbsp; Editor · Retouch</a>
+<a href="#v8">08 &nbsp; Preset Library</a>
+<a href="#v9">09 &nbsp; Editor Presets</a>
+<a href="#v10">10 &nbsp; Edit Recipe</a>
+<a href="#v11">11 &nbsp; Brand Kit</a>
+<a href="#v12">12 &nbsp; Product Studio</a>
+<a href="#v13">13 &nbsp; Single Export</a>
+<a href="#v14">14 &nbsp; Multi-size ZIP</a>
+<a href="#v15">15 &nbsp; Batch Edit</a>
+<a href="#v16">16 &nbsp; Settings</a></nav>
+<section id="v1"><h2>01 &nbsp; Home</h2>
+<div class="shell"><header>Edit photo   Batch edit</header><div class="body"><aside>Home<br> Projects<br> Presets</aside>
+
+<div class="panel"><div>First visit · Try sample / Drop JPEG, PNG, WebP</div><div>Returning · Recent projects  [A] [B] [C]</div><div>Many · View all projects → search</div><div>Saved looks → View presets</div></div></div><footer>Help · Offline · Settings</footer></div>
+<p>Start or resume without duplicate imports (W1). Show a sample and empty drop zone on first visit, one recent row on return, two rows maximum for many. Keep one labeled file chooser, no metrics. Optional product shortcut deferred.</p><details><summary>States, keyboard and narrow layout</summary><p>Reading projects → retry on storage failure. Cancel file chooser preserves list. Keyboard paste outside inputs only. Stack actions above recent cards. Pass when both launchers and the latest saved work are immediately identifiable.</p></details><a href="#top">↑ Index</a></section>
+<section id="v2"><h2>02 &nbsp; Projects</h2>
+<div class="shell"><header>Search projects   Restore .beti</header><div class="body"><aside>Home<br> Projects<br> Trash</aside>
+
+<div class="panel"><div>Folders / Favorites / Tags</div><div>[Thumbnail] Name · Updated · Star · …</div><div>Select → Move / Tag / Backup / Trash</div></div></div><footer>Selected count · Clear selection</footer></div>
+<p>Manage rather than start work (W4). Keep current updated ordering. Separate scoped filters and bulk selection. No projects → Edit photo or Restore. Empty folder → show All to move items. No favorites → explain star. No matches → clear search.</p><details><summary>States, keyboard and narrow layout</summary><p>Loading thumbnails keeps names. Retry failed reopen or corrupt archive without removing items. Space selects, Enter opens. Confirm affected IDs before bulk deletion. Wrap chips above list. Pass if clear filters restores all, folder removal leaves unassigned records and restored projects open separately.</p></details><a href="#top">↑ Index</a></section>
+<section id="v3"><h2>03 &nbsp; Trash</h2>
+<div class="shell"><header>Deleted projects   Restore</header><div class="body"><aside>Projects<br> Trash</aside>
+
+<div class="panel"><div>[Photo] Name · Deleted date</div><div>Restore   Delete permanently</div><div>No deleted projects → Projects</div></div></div><footer>Empty Trash · confirmation required</footer></div>
+<p>Recover first, remove permanently second (W5). Use Trash consistently. Explain manual emptying without promising retention. Omit launch and install controls.</p><details><summary>States, keyboard and narrow layout</summary><p>Read deleted records, retry on failure. Focus Cancel first with name/count and loss of related data. Reject stale revisions. Refresh after restore. Row actions wrap. Pass when Escape preserves all data and Restore reopens the correct photo.</p></details><a href="#top">↑ Index</a></section>
+<section id="v4"><h2>04 &nbsp; Editor · Light</h2>
+<div class="shell"><header>Back   Saved locally   Undo Redo History   Compare Split   Product Studio   Export</header><div class="body"><aside>Light<br> Color<br> Detail<br> Crop<br> Retouch<br> Masking<br> Presets<br> Edit Recipe</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>Histogram ▾ Luma RGB · Clipping</div><div>Auto tone · Exposure [0.0] ↺</div><div>Contrast · Highlights · Shadows · Whites · Blacks · Brightness</div><div>Curves ▸   Bypass</div></div></div><footer>Fit   −   1:1   +   Fullscreen</footer></div>
+<p>Adjust and inspect (W8–10). Keep canvas mounted with one vertical tool rail, scroll inspector independently, keep modified indicators when collapsed. Move Reset all into labeled edit menu. Surface draft banner above workspace with safe download, retry and discard confirmation.</p><details><summary>States, keyboard and narrow layout</summary><p>No photo → import. Decode → busy stage. Save failure remains visible until resolved. Preserve shortcuts outside fields. Focus History → Session / Snapshots / Checkpoints and restore with existing guards. 320 px inspector at 1280, up to 344 at 1440+, 290 near 1024. Below 960 try collapsible sheet. Verify 1:1 DPR, pan, split and save through transitions.</p></details><a href="#top">↑ Index</a></section>
+<section id="v5"><h2>05 &nbsp; Editor · Color</h2>
+<div class="shell"><header>Compare   History   Product Studio   Export</header><div class="body"><aside>Light<br> Color<br> Detail<br> Crop</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>White balance · Eyedropper · Inspect color</div><div>Temperature  Cool ─●─ Warm   Tint</div><div>Vibrance · Saturation</div><div>HSL ▸ Grading ▸ LUT ▸ Curves ↗</div></div></div><footer>Fit · 1:1 · Reset group</footer></div>
+<p>Balance color and access advanced groups (W12). One picker active at a time. HSL band, tonal grading, shared Curves destination. Detail shows Sharpening, Texture, Clarity, Noise Reduction, Effects. Crop retains ratios, handles, straighten, rotate, flip, perspective and lens.</p><details><summary>States, keyboard and narrow layout</summary><p>Missing LUT → Import .cube. Validate locally before replacing existing table. Escape exits picker. Arrow changes retain undo boundaries. Loading keeps last valid image. Fold subgroups and wrap channel tabs. Pass if bypass, curve and LUT states survive tool switches and render like baseline.</p></details><a href="#top">↑ Index</a></section>
+<section id="v6"><h2>06 &nbsp; Editor · Masking</h2>
+<div class="shell"><header>Add mask   Active mask ▾   Show overlay</header><div class="body"><aside>Light<br> Masking<br> Retouch</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>Brush / Linear / Radial / Color range / Luminance</div><div>Mask 1 · Rename · Duplicate · Move · Disable</div><div>Brush → Paint Erase Pan · Size · Feather</div><div>Local adjustments ▾</div></div></div><footer>Invert   Clear mask   Delete mask   Undo</footer></div>
+<p>Select region then edit (W13). No masks → choose type. Linear uses direction and gradient, Radial center and radius, ranges expose sample/threshold or min/max, no paint tools there. Distinguish overlay visibility from enabled effect and clearing strokes from deleting layer.</p><details><summary>States, keyboard and narrow layout</summary><p>Keep list during render. Explain 12 masks, 500 strokes and 50,000 points combined. At limits preserve earlier work. Tab to named commands, Escape cancels pick. Keep existing mask coordinates and invert behavior. Collapse list above controls. Pass if reordered, renamed, inverted and hidden masks reopen correctly with unchanged original.</p></details><a href="#top">↑ Index</a></section>
+<section id="v7"><h2>07 &nbsp; Editor · Retouch</h2>
+<div class="shell"><header>Heal spot   Clone stamp   Undo</header><div class="body"><aside>Crop<br> Retouch<br> Masking</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>1 Choose source   2 Tap target</div><div>Radius · Opacity · Feather</div><div>Reselect source</div></div></div><footer>Pan   Fit   1:1   Compare</footer></div>
+<p>Correct spots while inspecting detail (W12). Empty selection explains source before targets. Drag pans. Keep source feedback until reselect. Never create a spot on pan.</p><details><summary>States, keyboard and narrow layout</summary><p>Disable picking until decoded. Invalid point leaves earlier corrections intact. Keyboard reach source reset and Undo. Coordinate entry for keyboard-only placement remains a design gap to validate. Use short instruction strip in narrow view. Pass when same source/target works after zoom and rotation.</p></details><a href="#top">↑ Index</a></section>
+<section id="v8"><h2>08 &nbsp; Preset Library</h2>
+<div class="shell"><header>All   Favorites   Recent   Custom</header><div class="body"><aside>Home<br> Projects<br> Presets</aside>
+
+<div class="panel"><div>[Sample] Natural Daylight ★</div><div>[Sample] Clean White Catalog ☆</div><div>Category filter · Rename · Delete custom</div><div>Import JSON · Export preset</div></div></div><footer>Import photo with look · Library backup ↗</footer></div>
+<p>Browse and manage looks without editing a project (W3). Use existing local sample with category labels until relevant licensed samples exist. Keep library transfer link to Settings distinct from individual JSON.</p><details><summary>States, keyboard and narrow layout</summary><p>No favorites → explain star. Show sample loading independently. Failed library read → retry without overwriting. Tab to separate favorite toggle. Grid → list. Pass if favorites, Recent and custom records survive navigation and selected look seeds import.</p></details><a href="#top">↑ Index</a></section>
+<section id="v9"><h2>09 &nbsp; Editor Presets</h2>
+<div class="shell"><header>Category   Favorites   Intensity [80%]</header><div class="body"><aside>Editor<br> Presets</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>Natural Daylight   ★</div><div>Recent · Custom · Save preset</div></div></div><footer>Cancel   Apply preset</footer></div>
+<p>Evaluate effect on active image (W3). One transient preview on selection, no history on hover. Use existing bounds and merge behavior. Display Pending until applied.</p><details><summary>States, keyboard and narrow layout</summary><p>No selection → original edited view. Coalesce pending renders, fall back to existing preview on failure. Escape cancels without save. Enter on Apply commits once. Bottom drawer leaves subject visible. Pass if cancel preserves previous edits and Apply can be undone in one step.</p></details><a href="#top">↑ Index</a></section>
+<section id="v10"><h2>10 &nbsp; Edit Recipe</h2>
+<div class="shell"><header>Copy AI prompt   Import JSON</header><div class="body"><aside>Editor<br> Edit Recipe</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>Paste adjustments or JSON</div><div>Exposure   current 0 → pending +0.4</div><div>Merge specified values / Replace all adjustments</div><div>Copy adjustments   Export current</div></div></div><footer>Cancel   Apply recipe</footer></div>
+<p>Explain recipe as reusable numeric instructions (W11). Example is placeholder only. Use parser result, never treat placeholder as input. Merge retains unspecified values. Replace resets unspecified adjustments. Show current and proposed separately. On success remove Pending and announce applied.</p><details><summary>States, keyboard and narrow layout</summary><p>Empty input → format hint. Reading file → block Apply. Preserve invalid text, report first parser error and reveal no fake partial result. Textarea Enter inserts newline. Escape cancels. Stack review under text. Pass if unknown, duplicate parsed key, malformed JSON or out-of-range value cannot mutate edits.</p></details><a href="#top">↑ Index</a></section>
+<section id="v11"><h2>11 &nbsp; Brand Kit</h2>
+<div class="shell"><header>Active kit ▾   New   Default</header><div class="body"><aside>Utilities<br> Brand Kit</aside>
+<div class="canvas"><div class="photo ">Kit preview</div></div>
+<div class="panel"><div>Identity · Palette HEX · Sample</div><div>Text watermark · Medium 500 / Semibold 600 / Bold 700</div><div>Logo → Upload / Replace / Remove</div><div>Placement · Size · Opacity · Date stamp</div><div>Apply by default</div></div></div><footer>Close   Save Brand Kit</footer></div>
+<p>Maintain consistent identity and reusable palettes (W6). Hide logo-dependent settings until available. Preserve numeric weights. Clarify active vs default kit and template association.</p><details><summary>States, keyboard and narrow layout</summary><p>No logo → upload. Preview busy during decode. Reject invalid file and keep existing asset. Keyboard HEX alternative to sampling. Confirm destructive profile changes. Stack preview above grouped form. Pass if reload and workspace transfer reproduce palette, logo, position and defaults.</p></details><a href="#top">↑ Index</a></section>
+<section id="v12"><h2>12 &nbsp; Product Studio</h2>
+<div class="shell"><header>Product template ▾   Duplicate   Save template</header><div class="body"><aside>Editor<br> Product Studio</aside>
+<div class="canvas"><div class="photo square">Product Cover<br> Ø 15 cm · H 5 cm</div></div>
+<div class="panel"><div>Cover / Detail Clean / Portrait / Story</div><div>Canvas and placement · Center X/Y · Scale · Offsets</div><div>Cover → Brand / Product / Dimensions · Text layers</div><div>Brand Kit · Background cleanup OFF</div><div>Import JSON   Export JSON</div></div></div><footer>Close   Export template JPG</footer></div>
+<p>Prepare a product image (W8). Select actual source, then template. Cover permits minimal branding, white square and optional border. Clean Detail suppresses ALL generated layers including logo/date. Keep lock, drag, rotation, opacity, typography, margin and readability warnings. Explain saved cleanup choices.</p><details><summary>States, keyboard and narrow layout</summary><p>No bitmap → choose photo first. Block output until ready. Invalid JSON preserves template. Missing kit → identify fallback. Keyboard offsets complement drag. Escape returns to trigger. Collapse placement around preview, scroll controls only. Pass on open/closed tin proportions and clean export comparisons. Preserve physical marks.</p></details><a href="#top">↑ Index</a></section>
+<section id="v13"><h2>13 &nbsp; Single Export</h2>
+<div class="shell"><header>File name   Format ▾</header><div class="body"><aside>Editor<br> Export   Single • Multiple</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>Long edge 1080 / 2048 / Original / Custom</div><div>JPEG or WebP → Quality · Target file size</div><div>Layout → Exact / Matte / Story / Border</div><div>Brand Kit   Project backup ↗</div></div></div><footer>720×1080 · estimate   Cancel   Share   Download</footer></div>
+<p>Deliver one image (W14–17). Default 1080 retained pending approval. Compare source and output. Use schematic frame choices. Show matte or caption fields only for applicable styles. PNG ignores quality reduction. Share only if supported.</p><details><summary>States, keyboard and narrow layout</summary><p>Invalid size blocks action with limit. Preview pending clears stale estimate. Failed encode → preserve settings and retry smaller. Escape follows cancel semantics. Label estimates separately from actual bytes. Max width 960, 55/45 split then vertical below 900. Collapse preview in short windows. Pass when Download stays reachable and correct dimensions match saved output.</p></details><a href="#top">↑ Index</a></section>
+<section id="v14"><h2>14 &nbsp; Multi-size ZIP</h2>
+<div class="shell"><header>Profiles   Original resolution   Custom long edge</header><div class="body"><aside>Editor<br> Export   Single • Multiple</aside>
+<div class="canvas"><div class="photo ">Current photo</div></div>
+<div class="panel"><div>☑ Original   ☑ Custom 1350</div><div>File name tokens · Format · Target</div><div>Progress 1/2 → per-file results</div></div></div><footer>2 outputs   Cancel   Export sizes as ZIP</footer></div>
+<p>Produce several sizes from one edit (W15). Keep supported profiles, naming and compression. No selected sizes → choose one. Show computed dimensions per profile, warn on unmet target.</p><details><summary>States, keyboard and narrow layout</summary><p>Announce progress and partial failures. Preserve successful files and allow manual reselection of failures. No assumed automatic retry. Space toggles profile, safe cancellation while busy. Condense rows, persist count. Pass if selected outputs only, collision-safe names and cancellation match existing exporter.</p></details><a href="#top">↑ Index</a></section>
+<section id="v15"><h2>15 &nbsp; Batch Edit</h2>
+<div class="shell"><header>Add photos   Choose saved projects</header><div class="body"><aside>Home<br> Batch edit</aside>
+<div class="canvas"><div class="photo ">Selected photo</div></div>
+<div class="panel"><div>Preset + Intensity or Recipe + Merge</div><div>Output → Editable projects / JPEG ZIP</div><div>ZIP → ordinary size + social frame OR product template</div><div>Cover → expand SKU fields · Reset photo fields</div><div>Smart file naming · Brand Kit · Review</div></div></div><footer>Count   Close   Create ZIP → Download ZIP</footer></div>
+<p>Process repeated work (W18–19). Keep two columns. Select sources, method, values, output, applicable options, review, process, then results. Projects save editable records, no ZIP fields. ZIP JPEG quality fixed 92%. Product template controls size. Detail hides overrides. Explain session end and confirm Reset all.</p><details><summary>States, keyboard and narrow layout</summary><p>No input → drop or pick files. During work lock queue, Stop after current photo. Show saved/encoded/failed counts and Review remaining photos. Keyboard disclosure per entry. No silent close while busy. Stack queue over form. Pass duplicate filenames, middle deletion, new entry, canceled reset, template switches, retries and download pixels.</p></details><a href="#top">↑ Index</a></section>
+<section id="v16"><h2>16 &nbsp; Settings</h2>
+<div class="shell"><header>Editor & Export   Storage   Backup & Restore   Shortcuts ↗</header><div class="body"><aside>Utilities<br> Settings</aside>
+
+<div class="panel"><div>Backdrop · Format · Quality</div><div>Origin estimate [used / quota] · app breakdown</div><div>Keep storage persistent</div><div>Workspace · Preserve / Replace · Reminder</div><div>Preset library backup · Project backup ↗</div></div></div><footer>Close   Active operation status</footer></div>
+<p>Set defaults and protect work (W7). Group only existing preferences. Preserve current save timing, no fake global Save. Explain origin estimate differs from measured app data. Persistence reduces eviction risk but cannot prevent clearing. Explain archive scope before selection.</p><details><summary>States, keyboard and narrow layout</summary><p>Unknown quota → text fallback, never 0%. Loading storage should not block defaults. Denial → offer backup. Require explicit Replace confirmation. Restore result lists exclusions. Keyboard category anchors focus headings. Replace left categories with top select. Pass if backup and conflict policy reachable without traversing unrelated controls.</p></details><a href="#top">↑ Index</a></section>
+</body></html>

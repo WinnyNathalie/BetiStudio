@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Images, X, Download, Plus } from "lucide-react";
 import {
@@ -8,18 +9,51 @@ import {
   type Settings,
   type Result,
 } from "../batch";
+import {
+  composeExportCanvas,
+  hasBrandContent,
+  type BrandKitConfig,
+  type FrameStyle,
+  type MatteColor,
+} from "../brand";
+import {
+  productFonts,
+  cleanPhoto,
+  fieldsOf,
+  isDetail,
+  loadProductTemplates,
+  renderProductTemplate,
+  useWatermark,
+  type ProductFields,
+  type ProductTemplate,
+} from "../productTemplates";
+import { loadBrandKits } from "../brandKits";
+import { useLogoImage } from "./BrandKitDialog";
+import { formatFilename } from "../fileNaming";
 import { decodePhoto, type Project } from "../projects";
-import { render, type Edit } from "../engine";
+import { geometry, outputSize, render, type Edit } from "../engine";
 import { parseRecipe } from "../recipes";
 import { useLooks, AI_RECIPE_PROMPT } from "./Looks";
 import "./batch.css";
 
 function BatchPreview({
+  product,
+  longEdge,
   photo,
   settings,
+  frameStyle,
+  matteColor,
+  brand,
+  logoImage,
 }: {
+  longEdge: number;
   photo: Photo;
+  product?: ProductTemplate;
   settings?: Settings;
+  frameStyle?: FrameStyle;
+  matteColor?: MatteColor;
+  brand?: BrandKitConfig | null;
+  logoImage?: HTMLImageElement | null;
 }) {
   const [before, setBefore] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -46,20 +80,60 @@ function BatchPreview({
   useEffect(() => {
     const target = canvas.current;
     if (!data || !target) return;
-    const timer = setTimeout(() => {
+    let alive = true;
+    const timer = setTimeout(async () => {
       try {
+        if (product) await productFonts();
+        if (!alive) return;
         const edit =
           before || !settings ? data.edit : applyBatch(data.edit, settings);
-        const out = render(data.bitmap, edit, 640);
+        const rendered = render(data.bitmap, edit, 640);
+        if (product && !before) cleanPhoto(rendered, product.cleanup);
+        const out =
+          product && !before
+            ? renderProductTemplate(rendered, product, {
+                scale: Math.min(
+                  1,
+                  640 / Math.max(product.width, product.height),
+                ),
+                brand,
+                logoImage,
+              })
+            : !before &&
+                ((frameStyle && frameStyle !== "none") ||
+                  (brand && hasBrandContent(brand)))
+              ? composeExportCanvas(rendered, {
+                  targetSize: outputSize(geometry(data.bitmap, edit), longEdge),
+                  frameStyle: frameStyle ?? "none",
+                  matteColor: matteColor ?? "linen",
+                  brand: brand ?? null,
+                  logoImage: logoImage ?? null,
+                })
+              : rendered;
         target.width = out.width;
         target.height = out.height;
         target.getContext("2d")?.drawImage(out, 0, 0);
+        out.width = 0;
+        if (out !== rendered) rendered.width = 0;
       } catch {
         setError("Preview unavailable.");
       }
     }, 70);
-    return () => clearTimeout(timer);
-  }, [data, settings, before]);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [
+    data,
+    product,
+    settings,
+    before,
+    longEdge,
+    frameStyle,
+    matteColor,
+    brand,
+    logoImage,
+  ]);
   if (error) return <p role="alert">{error}</p>;
   return (
     <div className="batch-preview">
@@ -91,11 +165,13 @@ export function Batch({
   const { list, failed } = useLooks();
   const [photos, setPhotos] = useState<(Photo & { key: number })[]>([]);
   const nextId = useRef(0);
-  const [current, setCurrent] = useState<Photo>();
+  const [currentKey, setCurrentKey] = useState<number>();
+  const [presetQuery, setPresetQuery] = useState("");
   const [preset, setPreset] = useState("");
   const [raw, setRaw] = useState("");
   const [recipe, setRecipe] = useState(false);
   const [merge, setMerge] = useState(true);
+  const [strengthDraft, setStrengthDraft] = useState<string>();
   const [intensity, setIntensity] = useState(100);
   const [output, setOutput] = useState("projects");
   const [running, setRunning] = useState(false);
@@ -106,6 +182,32 @@ export function Batch({
   const [saved, setSaved] = useState(false);
   const [started, setStarted] = useState(false);
   const [size, setSize] = useState("2048");
+  const [frameStyle, setFrameStyle] = useState<FrameStyle>("none");
+  const [matteColor, setMatteColor] = useState<MatteColor>("linen");
+  const [kits] = useState(loadBrandKits);
+  const [kitId, setKitId] = useState("");
+  const brandKit =
+    kits.find((k) => k.id === kitId) ??
+    kits.find((k) => k.isDefault) ??
+    kits[0];
+  const [templates] = useState(loadProductTemplates);
+  const [templateId, setTemplateId] = useState("");
+  const product =
+    output === "zip" ? templates.find((t) => t.id === templateId) : undefined;
+  const [variants, setVariants] = useState<
+    Record<number, Partial<ProductFields>>
+  >({});
+  function variant(key: number) {
+    return (
+      product && {
+        ...product,
+        fields: { ...fieldsOf(product), ...variants[key] },
+      }
+    );
+  }
+  const [applyBrand, setApplyBrand] = useState(false);
+  const [namingTemplate, setNamingTemplate] = useState("");
+  const logoImage = useLogoImage(brandKit.logoDataUrl);
   const [dragging, setDragging] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   function addFileList(list: FileList | null) {
@@ -120,14 +222,8 @@ export function Batch({
     }));
     setPhotos((prev) => [...prev, ...files]);
   }
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => {
-      controller.current?.abort();
-      el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
+  useEffect(() => () => controller.current?.abort(), []);
   const parsed = useMemo(() => {
     if (!recipe || !raw.trim()) return;
     try {
@@ -149,13 +245,32 @@ export function Batch({
             merge: recipe && merge,
             intensity: recipe ? 100 : intensity,
           }
-        : undefined,
-    [source, recipe, merge, intensity],
+        : product && !recipe && !preset
+          ? {
+              recipe: {
+                schemaVersion: 1 as const,
+                name: product.name,
+                adjustments: {},
+              },
+              merge: true,
+              intensity: 100,
+            }
+          : undefined,
+    [source, recipe, merge, intensity, product, preset],
   );
-  const focus = photos.find((p) => p === current) ?? photos[0];
+  const focus = photos.find((p) => p.key === currentKey) ?? photos[0];
   const count = results.filter((r) => !r.error).length;
-  const remove = (photo: Photo) =>
-    setPhotos((prev) => prev.filter((p) => p !== photo));
+  function resetPhoto(key: number) {
+    setVariants((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
+  const remove = (photo: (typeof photos)[number]) => {
+    setPhotos((prev) => prev.filter((p) => p.key !== photo.key));
+    resetPhoto(photo.key);
+  };
   function toggle(project: Project) {
     const found = photos.find(
       (p) => "project" in p && p.project.id === project.id,
@@ -184,6 +299,22 @@ export function Batch({
           if (!result.error && output === "projects") setSaved(true);
           setResults((prev) => [...prev, result]);
         },
+        output === "zip"
+          ? {
+              frameStyle,
+              matteColor,
+              products: product
+                ? photos.map((p) => variant(p.key)!)
+                : undefined,
+              brand:
+                (product ? useWatermark(product) : applyBrand) &&
+                hasBrandContent(brandKit)
+                  ? brandKit
+                  : null,
+              logoImage,
+              namingTemplate,
+            }
+          : undefined,
       );
       setArchive(blob);
     } catch {
@@ -202,7 +333,17 @@ export function Batch({
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   function retry() {
-    setPhotos(photos.filter((_, i) => !results[i] || results[i].error));
+    // The result order belongs to this completed run. Keep the same queue
+    // entries (including keys) even when earlier successes are removed.
+    const remaining = photos.filter((_, i) => !results[i] || results[i].error);
+    setPhotos(remaining);
+    setVariants((previous) =>
+      Object.fromEntries(
+        remaining
+          .filter((p) => previous[p.key])
+          .map((p) => [p.key, previous[p.key]]),
+      ),
+    );
     setResults([]);
     setStarted(false);
     setError("");
@@ -307,7 +448,7 @@ export function Batch({
               }}
             >
               <div className="batch-heading">
-                <h3>Photos ({photos.length})</h3>
+                <h3>1. Photos ({photos.length})</h3>
                 <button
                   className="button"
                   onClick={() => input.current?.click()}
@@ -363,15 +504,27 @@ export function Batch({
                 <>
                   <BatchPreview
                     key={focus.key}
+                    product={variant(focus.key)}
+                    longEdge={Number(size)}
                     photo={focus}
                     settings={settings}
+                    frameStyle={output === "zip" ? frameStyle : "none"}
+                    matteColor={matteColor}
+                    brand={
+                      output === "zip" &&
+                      (product ? useWatermark(product) : applyBrand) &&
+                      hasBrandContent(brandKit)
+                        ? brandKit
+                        : null
+                    }
+                    logoImage={logoImage}
                   />
                   <div className="batch-list">
                     {photos.map((p, i) => (
                       <div key={p.key}>
                         <button
                           aria-pressed={focus === p}
-                          onClick={() => setCurrent(p)}
+                          onClick={() => setCurrentKey(p.key)}
                         >
                           {i + 1}. {p.name}
                         </button>
@@ -388,7 +541,7 @@ export function Batch({
               )}
             </section>
             <section>
-              <h3>Apply one look</h3>
+              <h3>2. Apply one look</h3>
               <div className="look-actions">
                 <button aria-pressed={!recipe} onClick={() => setRecipe(false)}>
                   Presets
@@ -449,6 +602,13 @@ export function Batch({
                 </>
               ) : (
                 <>
+                  <input
+                    type="search"
+                    aria-label="Filter looks"
+                    placeholder="Find by name or category"
+                    value={presetQuery}
+                    onChange={(e) => setPresetQuery(e.target.value)}
+                  />
                   <label>
                     Preset
                     <select
@@ -456,12 +616,20 @@ export function Batch({
                       onChange={(e) => setPreset(e.target.value)}
                     >
                       <option value="">Choose a preset</option>
-                      {list.map((l) => (
-                        <option value={l.id} key={l.id}>
-                          {l.favorite ? "★ " : ""}
-                          {l.name} · {l.category}
-                        </option>
-                      ))}
+                      {list
+                        .filter(
+                          (l) =>
+                            l.id === preset ||
+                            (l.name + " " + l.category)
+                              .toLowerCase()
+                              .includes(presetQuery.trim().toLowerCase()),
+                        )
+                        .map((l) => (
+                          <option value={l.id} key={l.id}>
+                            {l.favorite ? "★ " : ""}
+                            {l.name} · {l.category}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   {failed && <p role="alert">Local presets unavailable.</p>}
@@ -475,12 +643,29 @@ export function Batch({
                       onChange={(e) => setIntensity(Number(e.target.value))}
                     />
                   </label>
+                  <label>
+                    Strength (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={strengthDraft ?? intensity}
+                      onChange={(e) => {
+                        setStrengthDraft(e.target.value);
+                        if (e.target.value && e.target.validity.valid)
+                          setIntensity(e.target.valueAsNumber);
+                      }}
+                      onBlur={() => setStrengthDraft(undefined)}
+                    />
+                  </label>
                   <p>
                     Presets replace light and color settings. Each crop and
                     rotation stays in place.
                   </p>
                 </>
               )}
+              <h3>3. Choose delivery</h3>
               <label>
                 Output
                 <select
@@ -494,19 +679,222 @@ export function Batch({
               {output === "zip" ? (
                 <>
                   <label>
-                    Maximum long edge
+                    Product template
                     <select
-                      value={size}
-                      onChange={(e) => setSize(e.target.value)}
+                      aria-label="Batch product template"
+                      value={templateId}
+                      onChange={(e) => {
+                        setTemplateId(e.target.value);
+                        setKitId(
+                          templates.find((t) => t.id === e.target.value)
+                            ?.kitId ?? "",
+                        );
+                        // Only explicit fields are keyed by the queue entry.
+                        // Defaults are read from the selected template at use time.
+                      }}
                     >
-                      {[1080, 2048, 4096].map((n) => (
-                        <option key={n} value={n}>
-                          {n} px
+                      <option value="">No template</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.width} x {t.height})
                         </option>
                       ))}
-                      <option value="Infinity">Original (up to 24 MP)</option>
                     </select>
                   </label>
+                  {kits.length > 1 && (
+                    <label>
+                      Brand Kit
+                      <select
+                        value={brandKit.id}
+                        onChange={(e) => setKitId(e.target.value)}
+                      >
+                        {kits.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {product ? (
+                    <>
+                      <p>
+                        Template size and placement. Leave preset empty to keep
+                        source colors.
+                      </p>
+                      {!isDetail(product) && (
+                        <>
+                          <p>
+                            Field overrides last until you close this batch.
+                          </p>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={!Object.keys(variants).length}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Reset all photo fields to template defaults? This cannot be undone.",
+                                )
+                              )
+                                setVariants({});
+                            }}
+                          >
+                            Reset all batch fields
+                          </button>
+                        </>
+                      )}
+                      {isDetail(product) ? (
+                        <p>Clean detail. No text or branding.</p>
+                      ) : (
+                        photos.map((p, i) => (
+                          <details key={p.key}>
+                            <summary>
+                              {i + 1}. {p.name}
+                            </summary>
+                            {(["brand", "product", "dimensions"] as const).map(
+                              (k) => (
+                                <label key={k}>
+                                  {k}
+                                  <input
+                                    maxLength={256}
+                                    value={variant(p.key)?.fields[k]}
+                                    onChange={(e) => {
+                                      const value = e.target.value;
+                                      setVariants((prev) => ({
+                                        ...prev,
+                                        [p.key]: { ...prev[p.key], [k]: value },
+                                      }));
+                                    }}
+                                  />
+                                </label>
+                              ),
+                            )}
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={!variants[p.key]}
+                              onClick={() => resetPhoto(p.key)}
+                            >
+                              Reset photo fields
+                            </button>
+                          </details>
+                        ))
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        Maximum long edge
+                        <select
+                          value={size}
+                          onChange={(e) => setSize(e.target.value)}
+                        >
+                          {[1080, 2048, 4096].map((n) => (
+                            <option key={n} value={n}>
+                              {n} px
+                            </option>
+                          ))}
+                          <option value="Infinity">
+                            Original (up to 24 MP)
+                          </option>
+                        </select>
+                      </label>
+                      <label>
+                        Social frame &amp; border
+                        <select
+                          value={frameStyle}
+                          onChange={(e) => {
+                            const next = e.target.value as FrameStyle;
+                            setFrameStyle(next);
+                            if (next === "marketplace-1x1")
+                              setMatteColor("white");
+                          }}
+                        >
+                          <option value="none">None (exact photo)</option>
+                          <option value="marketplace-1x1">
+                            Marketplace 1:1 catalog square
+                          </option>
+                          <option value="social-4x5">
+                            Instagram 4:5 portrait matte
+                          </option>
+                          <option value="social-1x1">
+                            Square 1:1 gallery matte
+                          </option>
+                          <option value="story-blur-9x16">
+                            Story 9:16 blurred backdrop
+                          </option>
+                          <option value="social-9x16">
+                            Story 9:16 solid matte
+                          </option>
+                          <option value="polaroid-4x5">
+                            Polaroid 4:5 card
+                          </option>
+                          <option value="border-4">Thin border (4%)</option>
+                          <option value="border-8">Gallery matte (8%)</option>
+                        </select>
+                      </label>
+                      {frameStyle !== "none" &&
+                        frameStyle !== "story-blur-9x16" && (
+                          <label>
+                            Matte color
+                            <select
+                              value={matteColor}
+                              onChange={(e) =>
+                                setMatteColor(e.target.value as MatteColor)
+                              }
+                            >
+                              <option value="white">White</option>
+                              <option value="linen">Salt Linen</option>
+                              <option value="charcoal">Charcoal</option>
+                            </select>
+                          </label>
+                        )}
+                      {hasBrandContent(brandKit) && (
+                        <label className="export-brand-toggle">
+                          <input
+                            type="checkbox"
+                            checked={applyBrand}
+                            onChange={(e) => setApplyBrand(e.target.checked)}
+                          />
+                          <span>
+                            Apply Brand Kit watermark
+                            {brandKit.text.trim()
+                              ? ` (${brandKit.text.trim()})`
+                              : ""}
+                          </span>
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <label>
+                    Smart file naming (optional)
+                    <input
+                      type="text"
+                      placeholder="{index}-{original}-{preset}"
+                      value={namingTemplate}
+                      onChange={(e) => setNamingTemplate(e.target.value)}
+                    />
+                  </label>
+                  {namingTemplate.trim() && (
+                    <p>
+                      Example:{" "}
+                      {formatFilename(
+                        namingTemplate,
+                        {
+                          original: photos[0]?.name || "photo",
+                          project: photos[0]?.name || "photo",
+                          index: 0,
+                          preset: settings?.recipe.name || "look",
+                          width: product?.width ?? (Number(size) || 2048),
+                          height: product?.height ?? (Number(size) || 2048),
+                          brand: brandKit.text,
+                          format: "jpg",
+                        },
+                        "jpg",
+                      )}
+                    </p>
+                  )}
                   <p>
                     92% quality. Transparency is lost. No projects are saved.
                   </p>
@@ -520,7 +908,15 @@ export function Batch({
             </section>
           </div>
           <footer>
-            <span>Originals stay unchanged.</span>
+            <span>
+              {photos.length} photos &middot;{" "}
+              {output === "projects"
+                ? "Editable copies"
+                : product
+                  ? product.name + " / JPEG ZIP"
+                  : "JPEG ZIP"}
+              . Originals stay unchanged.
+            </span>
             <button
               className="primary"
               disabled={!settings || !photos.length}

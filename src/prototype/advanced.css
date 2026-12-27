@@ -145,6 +145,7 @@
   font-size: 11px;
 }
 .grade-wheel {
+  scroll-margin-bottom: 84px;
   width: min(68%, 186px);
   aspect-ratio: 1;
   position: relative;
