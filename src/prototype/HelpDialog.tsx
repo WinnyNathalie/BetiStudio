@@ -84,9 +84,11 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           </h3>
           <ul className="help-list">
             <li>
-              Import a JPEG, PNG, or WebP photo by clicking <b>Edit photo</b>,
-              dropping a file onto Home, or pressing <b>Ctrl/Cmd + V</b> to
-              paste a copied image.
+              Choose <b>Edit photo</b> to import JPEG, PNG or WebP. On Android,
+              tap <b>Gallery</b> or <b>Import photo</b> for the system photo
+              picker, <b>Browse Files</b> for storage, or <b>Camera</b> to take
+              a photo. Your device controls which sources appear. You can also
+              drop a file onto Home or paste with <b>Ctrl/Cmd + V</b>.
             </li>
             <li>
               In <b>Light</b>, click <b>Auto tone</b> for an automatic balanced

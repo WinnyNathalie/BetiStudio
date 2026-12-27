@@ -1,0 +1,39 @@
+.photo-sources {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  gap: 6px;
+  margin: 8px 0;
+  min-width: 0;
+}
+
+#root .photo-sources .button {
+  flex-direction: column;
+  min-height: 60px;
+  padding: 6px 2px;
+  font-size: 11px;
+  gap: 4px;
+  white-space: normal;
+}
+
+.start-actions .photo-sources {
+  grid-column: 1 / -1;
+  flex: 1 1 330px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  gap: 8px;
+}
+
+#root .start-actions .photo-sources .button {
+  min-width: 0;
+  min-height: 46px;
+  flex-direction: row;
+  gap: 7px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+
+@media (min-width: 761px) {
+  .start-actions .photo-sources {
+    grid-template-columns: repeat(3, minmax(104px, auto));
+  }
+}

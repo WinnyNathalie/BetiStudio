@@ -1,3 +1,4 @@
+import { androidPhotos, PhotoSources, type PhotoSource } from "./PhotoSources";
 import { PackageOpen, History, Milestone, Focus, Stamp } from "lucide-react";
 import { AdjustmentNumber } from "./editor/AdjustmentNumber";
 import { sampleCanvasColor } from "../colorInspector";
@@ -173,7 +174,7 @@ export function Editor({
   initialStudio: boolean;
   session: Session;
   onBack: () => void;
-  onImport: () => void;
+  onImport: (source?: PhotoSource) => void;
 }) {
   const [mode, setMode] = useState<(typeof colorModes)[number]>("Basic");
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
@@ -2345,6 +2346,14 @@ export function Editor({
                 <div className="quick-edit-actions">
                   <button onClick={() => startPick(null)}>Done sampling</button>
                 </div>
+              )}
+              {androidPhotos && (
+                <details className="backup-option">
+                  <summary>Import photo</summary>
+                  <PhotoSources
+                    pick={(source) => void autosave.leave(() => onImport(source))}
+                  />
+                </details>
               )}
               <details className="backup-option">
                 <summary>Selective copy and paste</summary>

@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
+import { androidPhotos, photoAccept, PhotoSources, pickPhoto, type PhotoSource } from "./PhotoSources";
 import { Offline } from "./Offline";
 import { SettingsDialog } from "./SettingsDialog";
 import { BrandKitDialog } from "./BrandKitDialog";
@@ -93,7 +94,7 @@ type LibraryProps = {
   folders: Folder[];
   refresh: () => void;
   open: (id: string) => void;
-  importPhoto: (preset?: Look["adjustments"], studio?: boolean) => void;
+  importPhoto: (preset?: Look["adjustments"], source?: PhotoSource, studio?: boolean) => void;
   remove: (item: Project) => void;
   restore: (file: File) => void;
   dropFiles: (files: FileList) => void;
@@ -636,11 +637,15 @@ function HomeView({
               <p className="library-note">{all ? "Organize by folder, favorite or tag." : "Drop a photo here or paste from your clipboard."}</p>
             </div>
             <div className="start-actions">
-              <button className="button primary" onClick={() => importPhoto()}>
-                <Plus size={17} aria-hidden="true" /> Edit photo
-              </button>
+              {androidPhotos ? (
+                <PhotoSources pick={(source) => importPhoto(undefined, source)} />
+              ) : (
+                <button className="button primary" onClick={() => importPhoto()}>
+                  <Plus size={17} aria-hidden="true" /> Edit photo
+                </button>
+              )}
               {!all && (
-                <button className="button" onClick={() => importPhoto(undefined, true)}>
+                <button className="button" onClick={() => importPhoto(undefined, undefined, true)}>
                   <PackageOpen size={17} aria-hidden="true" /> Product Studio
                 </button>
               )}
@@ -1040,6 +1045,18 @@ function HomeView({
                   </div>
                 </button>
               )}
+              {androidPhotos && !inTrash && !query && (
+                <button
+                  className="new-project"
+                  onClick={() => importPhoto()}
+                >
+                  <span>
+                    <Plus size={20} aria-hidden="true" />
+                  </span>
+                  <strong>Import photo</strong>
+                  <small>Open gallery</small>
+                </button>
+              )}
             </div>
           </section>
           {!inTrash && !all && !query && (
@@ -1233,10 +1250,10 @@ export function Prototype() {
     picker?.addEventListener("cancel", cancel);
     return () => picker?.removeEventListener("cancel", cancel);
   }, []);
-  const importPhoto = (preset?: Look["adjustments"], studio = false) => {
+  const importPhoto = (preset?: Look["adjustments"], source?: PhotoSource, studio = false) => {
     pendingStudio.current = studio;
     pendingPreset.current = preset;
-    input.current?.click();
+    pickPhoto(input.current, source);
   };
   const dropFiles = (files: FileList) => {
     const first = files[0];
@@ -1269,7 +1286,7 @@ export function Prototype() {
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={photoAccept}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -1297,7 +1314,7 @@ export function Prototype() {
             session={session}
             initialStudio={studioProject === session.project.id}
             onBack={home}
-            onImport={importPhoto}
+            onImport={(source) => importPhoto(undefined, source)}
           />
         </Suspense>
       ) : (
