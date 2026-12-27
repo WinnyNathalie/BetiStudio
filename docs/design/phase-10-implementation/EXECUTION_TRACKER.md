@@ -11,7 +11,7 @@ See [observation mapping](../phase-10a/07_PRIORITIZED_BACKLOG.md) and [state own
 |10D|W3,11,12,13 tool panels|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|3764fe05edc57ea6454707c5ad689f003d033212|
 |10E|W14-19 export and batch|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|905ba8b1462e2e61f0e448201676b11f3f7b9335|
 |10F|W6-7 supporting screens|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|c578926453b06700946cb2971e8a9186d9c72332|
-|10G|full review and evidence|VERIFIED WITH NON-BLOCKING LIMITATIONS|R1-R9 passed, 30/30 scripts and production probe|see checkpoint log|
+|10G|full review and evidence|VERIFIED WITH NON-BLOCKING LIMITATIONS|R1-R9 passed, 30/30 scripts and production probe|0aaae42dbabd5b06254b11d15e97dfa0c6b3e729|
 
 [Draft PR #11](https://github.com/WinnyNathalie/BetiStudio/pull/11) awaits independent review. See [final handoff](FINAL_HANDOFF.md) for evidence and owner conditions.
 
