@@ -415,3 +415,26 @@ export function decodeEdit(value: unknown): Edit {
     );
   return validateEdit(value);
 }
+
+// Local edits are plain records, arrays and Float32 LUTs. Compare the
+// structured values without serializing a large table for each autosave.
+export function sameEdit(a: Edit, b: Edit): boolean {
+  function equal(x: unknown, y: unknown): boolean {
+    if (x === y) return true;
+    if (!x || !y || typeof x !== "object" || typeof y !== "object") return false;
+    if (x instanceof Float32Array || y instanceof Float32Array) {
+      if (!(x instanceof Float32Array && y instanceof Float32Array) || x.length !== y.length)
+        return false;
+      for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+      return true;
+    }
+    if (Array.isArray(x) || Array.isArray(y))
+      return Array.isArray(x) && Array.isArray(y) &&
+        x.length === y.length && x.every((item, i) => equal(item, y[i]));
+    const left = x as Record<string, unknown>;
+    const right = y as Record<string, unknown>;
+    return Object.keys(left).every(k => equal(left[k], right[k])) &&
+      Object.keys(right).every(k => right[k] === undefined || Object.hasOwn(left, k));
+  }
+  return equal(a, b);
+}

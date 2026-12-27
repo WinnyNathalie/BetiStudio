@@ -335,6 +335,7 @@ export async function buildWorkspaceArchive(
       bytes += blob.size;
       manifest.projects.push({
         ...p,
+        editRevision: undefined, // Recovery lineage is local to the destination.
         originalType: blob.type,
         originalFile: name,
         originalBytes: blob.size,
@@ -544,6 +545,7 @@ async function restore(file: Blob, o: RestoreOptions) {
             id,
             generation: randomId(),
             revision: old ? old.revision + 1 : data.revision,
+            editRevision: old ? old.revision + 1 : data.revision,
           });
           details.projects[old ? "replaced" : "imported"]++;
         }

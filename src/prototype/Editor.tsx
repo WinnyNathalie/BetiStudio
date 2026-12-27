@@ -32,7 +32,12 @@ import {
   type ExportProfile,
 } from "../multiExport";
 import { formatFilename } from "../fileNaming";
-import { loadRecoveryDraft, type RecoveryDraft } from "../recovery";
+import {
+  loadRecoveryDraft,
+  recoveryConflict,
+  recoveryName,
+  removePresentedDraft,
+} from "../recovery";
 
 import { gradingKeys, effectKeys } from "../finishing";
 import { AdvancedColor } from "./AdvancedColor";
@@ -222,17 +227,9 @@ export function Editor({
     [disabledGroups, setDisabledGroups] = useState<Set<AdjustmentGroupId>>(
       () => new Set(),
     ),
-    [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(() => {
-      const draft = loadRecoveryDraft(session.project.id, session.project);
-      if (
-        draft &&
-        draft.updatedAt > session.project.updated &&
-        draft.revision === session.project.revision
-      ) {
-        return draft;
-      }
-      return null;
-    }),
+    [recoveryDraft, setRecoveryDraft] = useState(() =>
+      loadRecoveryDraft(session.project.id, session.project),
+    ),
     [canShareFiles] = useState(() => {
       try {
         return (
@@ -1245,6 +1242,9 @@ export function Editor({
           ],
     );
   }
+  const canRestore = recoveryDraft &&
+    !recoveryConflict(recoveryDraft, session.project) &&
+    edit === session.project.edit && name === session.project.name;
   return (
     <div className="editor-shell">
       {autosave.error && (
@@ -1257,29 +1257,61 @@ export function Editor({
       {recoveryDraft && (
         <div className="recovery-banner" role="status">
           <span>
-            Unsaved edits from an earlier session were recovered (
-            {new Date(recoveryDraft.updatedAt).toLocaleTimeString()}).
+            {canRestore
+              ? "Unsaved changes available"
+              : "Edits differ. Download the draft to restore as a separate project"}
+            {" "}({new Date(recoveryDraft.updatedAt).toLocaleString()}).
           </span>
           <div className="recovery-banner-actions">
+            {canRestore && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={async () => {
+                  const nextName = recoveryName(recoveryDraft, session.project);
+                  commit(recoveryDraft.edit, "Restore edits");
+                  if (nextName !== name) {
+                    setName(nextName);
+                    autosave.change({ name: nextName });
+                  }
+                  setRecoveryDraft(null);
+                  if (await autosave.flush()) {
+                    removePresentedDraft(recoveryDraft);
+                    setToast("Recovered unsaved edits");
+                  }
+                }}
+              >
+                Restore edits
+              </button>
+            )}
             <button
               type="button"
-              className="button primary"
-              onClick={() => {
-                commit(recoveryDraft.edit);
-                setName(recoveryDraft.name);
-                autosave.change({ name: recoveryDraft.name });
-                setRecoveryDraft(null);
-                setToast("Recovered unsaved edits");
-              }}
+              className="button"
+              onClick={() =>
+                downloadBackup(session.source, recoveryDraft.name, recoveryDraft.edit)
+                  .catch(() => setToast("Could not download the draft. It is still saved locally."))
+              }
             >
-              Restore edits
+              Download draft .beti
             </button>
             <button
               type="button"
               className="button"
               onClick={() => {
+                if (!window.confirm("Discard this local draft? This cannot be undone.")) return;
+                if (!removePresentedDraft(recoveryDraft)) {
+                  setToast("Draft changed or storage unavailable. Reopen the project.");
+                  return;
+                }
                 setRecoveryDraft(null);
               }}
+            >
+              Discard draft
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => setRecoveryDraft(null)}
             >
               Dismiss
             </button>
