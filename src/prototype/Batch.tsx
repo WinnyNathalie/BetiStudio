@@ -164,7 +164,7 @@ export function Batch({
   const { list, failed } = useLooks();
   const [photos, setPhotos] = useState<(Photo & { key: number })[]>([]);
   const nextId = useRef(0);
-  const [current, setCurrent] = useState<Photo>();
+  const [currentKey, setCurrentKey] = useState<number>();
   const [preset, setPreset] = useState("");
   const [raw, setRaw] = useState("");
   const [recipe, setRecipe] = useState(false);
@@ -261,10 +261,19 @@ export function Batch({
           : undefined,
     [source, recipe, merge, intensity, product, preset],
   );
-  const focus = photos.find((p) => p === current) ?? photos[0];
+  const focus = photos.find((p) => p.key === currentKey) ?? photos[0];
   const count = results.filter((r) => !r.error).length;
-  const remove = (photo: Photo) =>
-    setPhotos((prev) => prev.filter((p) => p !== photo));
+  function resetPhoto(key: number) {
+    setVariants((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
+  const remove = (photo: (typeof photos)[number]) => {
+    setPhotos((prev) => prev.filter((p) => p.key !== photo.key));
+    resetPhoto(photo.key);
+  };
   function toggle(project: Project) {
     const found = photos.find(
       (p) => "project" in p && p.project.id === project.id,
@@ -327,7 +336,15 @@ export function Batch({
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   function retry() {
-    setPhotos(photos.filter((_, i) => !results[i] || results[i].error));
+    // The result order belongs to this completed run. Keep the same queue
+    // entries (including keys) even when earlier successes are removed.
+    const remaining = photos.filter((_, i) => !results[i] || results[i].error);
+    setPhotos(remaining);
+    setVariants((previous) =>
+      Object.fromEntries(
+        remaining.filter((p) => previous[p.key]).map((p) => [p.key, previous[p.key]]),
+      ),
+    );
     setResults([]);
     setStarted(false);
     setError("");
@@ -508,7 +525,7 @@ export function Batch({
                       <div key={p.key}>
                         <button
                           aria-pressed={focus === p}
-                          onClick={() => setCurrent(p)}
+                          onClick={() => setCurrentKey(p.key)}
                         >
                           {i + 1}. {p.name}
                         </button>
@@ -641,7 +658,8 @@ export function Batch({
                           templates.find((t) => t.id === e.target.value)
                             ?.kitId ?? "",
                         );
-                        setVariants({});
+                        // Only explicit fields are keyed by the queue entry.
+                        // Defaults are read from the selected template at use time.
                       }}
                     >
                       <option value="">No template</option>
@@ -673,6 +691,22 @@ export function Batch({
                         Template size and placement. Leave preset empty to keep
                         source colors.
                       </p>
+                      {!isDetail(product) && (
+                        <>
+                          <p>Field overrides last until you close this batch.</p>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={!Object.keys(variants).length}
+                            onClick={() => {
+                              if (window.confirm("Reset all photo fields to template defaults? This cannot be undone."))
+                                setVariants({});
+                            }}
+                          >
+                            Reset all batch fields
+                          </button>
+                        </>
+                      )}
                       {isDetail(product) ? (
                         <p>Clean detail. No text or branding.</p>
                       ) : (
@@ -688,19 +722,25 @@ export function Batch({
                                   <input
                                     maxLength={256}
                                     value={variant(p.key)?.fields[k]}
-                                    onChange={(e) =>
-                                      setVariants({
-                                        ...variants,
-                                        [p.key]: {
-                                          ...variants[p.key],
-                                          [k]: e.target.value,
-                                        },
-                                      })
-                                    }
+                                    onChange={(e) => {
+                                      const value = e.target.value;
+                                      setVariants((prev) => ({
+                                        ...prev,
+                                        [p.key]: { ...prev[p.key], [k]: value },
+                                      }));
+                                    }}
                                   />
                                 </label>
                               ),
                             )}
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={!variants[p.key]}
+                              onClick={() => resetPhoto(p.key)}
+                            >
+                              Reset photo fields
+                            </button>
                           </details>
                         ))
                       )}
