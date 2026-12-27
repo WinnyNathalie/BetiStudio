@@ -46,7 +46,6 @@ try {
     buffer: bytes,
   });
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
-  await p.getByText("More studio tools", { exact: true }).click();
   await click("Product Studio");
   await click("New template");
   await p.getByText("Product fields", { exact: true }).click();

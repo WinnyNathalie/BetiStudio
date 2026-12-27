@@ -420,7 +420,6 @@ try {
   }
   expect(await settings()).toEqual(original);
   await p.locator("input[accept^=image]").setInputFiles(await file(gold));
-  await p.getByText("More studio tools", { exact: true }).click();
   await click("Product Studio");
   const single = p.getByLabel("Product template", { exact: true });
   for (const id of [detail, "Stale detail"]) {

@@ -115,7 +115,6 @@ try {
   await click("Close Brand Kit");
   await p.locator("input[accept^=image]").setInputFiles(gold);
   const studio = async () => {
-    await p.getByText("More studio tools", { exact: true }).click();
     await click("Product Studio");
   };
   await studio();

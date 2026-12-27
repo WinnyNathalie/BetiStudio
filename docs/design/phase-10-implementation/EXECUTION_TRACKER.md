@@ -6,11 +6,12 @@ See [observation mapping](../phase-10a/07_PRIORITIZED_BACKLOG.md) and [state own
 
 | Phase | Work | Status | Gate | Checkpoint |
 |---|---|---|---|---|
-|10B|W1,2,4,5,20 shell and library|VERIFIED WITH NON-BLOCKING LIMITATIONS|R1/R2 passed|see next entry|
-|10C|W8–10 workspace|NOT STARTED|pending|—|
+|10B|W1,2,4,5,20 shell and library|VERIFIED WITH NON-BLOCKING LIMITATIONS|R1/R2 passed|638e1b23b9c8202870fe45d1368f9894d7df56ac|
+|10C|W8–10 workspace|VERIFIED WITH NON-BLOCKING LIMITATIONS|passed|see checkpoint log|
 |10D|tool panels|NOT STARTED|pending|—|
 |10E|export and batch|NOT STARTED|pending|—|
 |10F|supporting screens|NOT STARTED|pending|—|
 |10G|full review and evidence|NOT STARTED|pending|—|
 
-Next: verify remote checkpoint then start 10C with EditorToolbar, tool taxonomy, adjustments, histogram and viewport. Preserve Editor lifetime. Require standard checks and R2 through R4. See [10B handoff](PHASE_10B_HANDOFF.md).
+
+Next: 10D contextual tools, Presets and Edit Recipe. Standard checks plus R3 through R5.

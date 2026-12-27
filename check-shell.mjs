@@ -51,14 +51,18 @@ try {
         );
       expect(clipped).toEqual([]);
     }
-    await page.waitForFunction(
-      () => {
-        const thumbs = [...document.querySelectorAll(".look-thumb")];
-        return thumbs.length === 4 && thumbs.every(c =>
-          c.width === 120 && c.height === 180 &&
-          c.getContext("2d").getImageData(5, 5, 1, 1).data[3] === 255);
-      },
-    );
+    await page.waitForFunction(() => {
+      const thumbs = [...document.querySelectorAll(".look-thumb")];
+      return (
+        thumbs.length === 4 &&
+        thumbs.every(
+          (c) =>
+            c.width === 120 &&
+            c.height === 180 &&
+            c.getContext("2d").getImageData(5, 5, 1, 1).data[3] === 255,
+        )
+      );
+    });
     await snap("home-" + width);
   }
   await click("Projects");
@@ -85,6 +89,43 @@ try {
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.locator(".stage canvas").first().waitFor();
   await snap("light");
+  const stage = await page.locator(".stage canvas").first().elementHandle();
+  const exposure = page.getByLabel("Exposure value");
+  await exposure.fill("0.55");
+  await exposure.blur();
+  await exposure.fill("");
+  await expect(page.locator("#exposure")).toHaveValue("0.55");
+  await exposure.fill("8");
+  await expect(exposure).toHaveAttribute("aria-invalid", "true");
+  await click("Detail");
+  await page.getByLabel("Sharpening value").fill("24");
+  await click("Light");
+  await expect(exposure).toHaveValue("0.55");
+  await click("Undo");
+  await click("Detail");
+  await expect(page.getByLabel("Sharpening value")).toHaveValue("0");
+  await click("Redo");
+  const sharp = page.getByLabel("Sharpening value");
+  await expect(sharp).toHaveValue("24");
+  await sharp.fill("");
+  await sharp.pressSequentially("123");
+  await expect(sharp).toHaveAttribute("aria-invalid", "true");
+  await sharp.blur();
+  await expect(sharp).toHaveValue("24");
+  await sharp.fill("1.2");
+  await expect(sharp).toHaveAttribute("aria-invalid", "true");
+  await sharp.blur();
+  await expect(sharp).toHaveValue("24");
+  expect(await stage.evaluate((node) => node.isConnected)).toBeTruthy();
+  await button("Product Studio").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Product template preview")).toBeVisible();
+  await button("Close Product Template Studio").focus();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Escape");
+  await expect(button("Product Studio")).toBeFocused();
+  await expect(sharp).toHaveValue("24");
+  await click("Light");
   await click("Export photo");
   await page.locator("dialog[open] img").first().waitFor();
   await snap("export");

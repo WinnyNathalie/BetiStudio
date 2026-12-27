@@ -87,7 +87,6 @@ try {
     await p.locator(".open-project").click();
     await expect.poll(ratio).toBeCloseTo(0.8, 2);
     await expect.poll(sample).toEqual(center);
-    await p.getByText("More studio tools", { exact: true }).click();
     await click("Product Studio");
     await expect(p.getByLabel("Product template preview")).toBeVisible();
     await fits();

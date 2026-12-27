@@ -156,6 +156,23 @@ try {
   console.log(
     "R03-04/05/07/10/11/17 IDB quota, rapid edits, other tab metadata, saved reload",
   );
+  // A delayed thumbnail write must not recreate a recovered, already saved draft.
+  const thumbnailKey = await create("Thumbnail only");
+  await open(thumbnailKey);
+  await a.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    window.recoveryWrites = [];
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("beti:recovery:")) window.recoveryWrites.push(JSON.parse(value).revision);
+      return original.apply(this, arguments);
+    };
+  });
+  await adjust(0.55);
+  await saved();
+  await expect.poll(async () => (await record(thumbnailKey)).revision).toBeGreaterThanOrEqual(3);
+  await saved();
+  expect(await a.evaluate(() => window.recoveryWrites)).toEqual([1]);
+  console.log("Thumbnail refresh does not resurrect a clean recovery draft");
   const one = await create("First"),
     two = await create("Second");
   await stage(one, 0.2);

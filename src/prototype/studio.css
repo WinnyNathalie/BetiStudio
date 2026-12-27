@@ -159,6 +159,91 @@
   }
 }
 @media (max-width: 350px) {
-  .home-header .mobile-logo strong { display: none; }
-  .home-header .home-header-tools { flex: 1; min-width: 0; }
+  .home-header .mobile-logo strong {
+    display: none;
+  }
+  .home-header .home-header-tools {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Editor navigation scrolls independently of the image and inspector. */
+.editor-shell .tool-rail {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 3px;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+.editor-shell .tool-rail button {
+  min-height: 56px;
+  flex: none;
+  padding: 3px 1px;
+  line-height: 1.2;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+.editor-shell .tool-rail button.active:hover {
+  background: var(--studio-hover);
+  color: white;
+}
+.editor-shell .mobile-tools {
+  overflow-x: auto;
+  justify-content: flex-start;
+  scrollbar-width: thin;
+}
+.editor-shell .mobile-tools button {
+  flex: 0 0 76px;
+  white-space: normal;
+  line-height: 1.1;
+  gap: 2px;
+  padding: 2px;
+}
+.editor-shell .inspector .adjust-head,
+.editor-shell .tone-chart summary,
+.group-help {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.editor-shell .adjust-head input {
+  font-size: 0.875rem;
+  width: 70px;
+  height: var(--target);
+  border-color: var(--studio-boundary);
+}
+.editor-shell .adjust-head input[aria-invalid="true"] {
+  border: 2px solid var(--studio-error);
+}
+.editor-shell .adjust-head .mini-reset,
+.editor-shell .stage-bottom .icon-btn {
+  min-width: var(--target);
+  min-height: var(--target);
+}
+.editor-shell .adjust input:is(#temperature, #tint) {
+  background: linear-gradient(to right, #4470aa, #eee 50%, #eab54f) center /
+    100% 6px no-repeat;
+}
+.editor-shell .adjust input#tint {
+  background-image: linear-gradient(to right, #319363, #eee 50%, #ba4898);
+}
+.editor-shell .tone-chart {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.editor-shell .prototype-note .danger {
+  margin-top: 8px;
+  border-color: #962e3566;
+}
+.editor-shell .group-help {
+  color: var(--studio-sub);
+}
+.editor-shell .reset-link[aria-pressed="true"] {
+  background: var(--studio-selected);
+  color: var(--studio-text);
+}
+
+@media (max-width: 760px) {
+  .editor-shell .adjust-head input { font-size: 1rem; }
 }

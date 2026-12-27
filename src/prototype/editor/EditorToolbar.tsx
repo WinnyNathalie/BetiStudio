@@ -95,7 +95,7 @@ export function EditorToolbar({
         <span className="divider" />
         <button
           className={"button compare " + (showingOriginal ? "pressed" : "")}
-          onClick={onToggleCompare}
+          title="Compare original and edited photo" onClick={onToggleCompare}
           aria-label={compare ? "Show edited photo" : "Show original photo"}
           aria-pressed={compare}
         >
@@ -104,7 +104,7 @@ export function EditorToolbar({
         </button>
         <button
           className={"button split-compare " + (splitOpen ? "pressed" : "")}
-          onClick={onToggleSplit}
+          title="Split comparison" onClick={onToggleSplit}
           aria-label="Split comparison"
           aria-pressed={splitOpen}
         >
@@ -121,14 +121,14 @@ export function EditorToolbar({
         >
           <CircleHelp size={18} />
         </button>
-        <button className="button import-again" onClick={onImport}>
+        <button className="button import-again" title="Import photo" onClick={onImport}>
           <ImagePlus size={16} aria-hidden="true" />
           <span>Import</span>
         </button>
         <button
           className="button primary export"
           disabled={!canExport}
-          onClick={onOpenExport}
+          title="Export photo" onClick={onOpenExport}
           aria-label="Export photo"
         >
           <Download size={16} aria-hidden="true" />

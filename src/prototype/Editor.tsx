@@ -1,3 +1,5 @@
+import { PackageOpen, History, Milestone, Focus } from "lucide-react";
+import { AdjustmentNumber } from "./editor/AdjustmentNumber";
 import { sampleCanvasColor } from "../colorInspector";
 import { PointCurve } from "./editor/PointCurve";
 import { createRenderClient } from "../renderClient";
@@ -112,9 +114,9 @@ const colorModes = [
   "Grading",
   "Effects",
 ] as const;
-type Tool = "Light" | "Color" | "Crop" | "Brush";
+type Tool = "Detail" | "Light" | "Color" | "Crop" | "Brush";
 type Adjustment = keyof Adjustments;
-const fields: Record<"Light" | "Color", Adjustment[]> = {
+const fields: Record<"Detail" | "Light" | "Color", Adjustment[]> = {
   Light: [
     "exposure",
     "contrast",
@@ -124,11 +126,13 @@ const fields: Record<"Light" | "Color", Adjustment[]> = {
     "blacks",
     "brightness",
   ],
-  Color: ["temperature", "tint", "vibrance", "saturation", "sharpening"],
+  Color: ["temperature", "tint", "vibrance", "saturation"],
+  Detail: ["sharpening"],
 };
 const tools = [
   { name: "Light" as Tool, icon: Sun },
   { name: "Color" as Tool, icon: SlidersHorizontal },
+  { name: "Detail" as Tool, icon: Focus },
   { name: "Crop" as Tool, icon: Crop },
   { name: "Brush" as Tool, icon: Brush },
 ];
@@ -625,6 +629,7 @@ export function Editor({
       return false;
     }
     function onKeyDown(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && fullscreen) {
         setFullscreen(false);
         setPanel(true);
@@ -1094,6 +1099,7 @@ export function Editor({
     Effects: effectKeys.some((k) => edit.adjustments[k] !== 0),
   };
   const toolModified: Record<Tool, boolean> = {
+    Detail: edit.adjustments.sharpening !== 0,
     Light: fields.Light.some((k) => edit.adjustments[k] !== 0),
     Color: Object.values(modeModified).some(Boolean),
     Crop:
@@ -1194,6 +1200,9 @@ export function Editor({
   };
   const lookTools = (
     <>
+      <button aria-label="Product Studio" title="Product Studio" disabled={!bitmap} onClick={() => setProductStudioOpen(true)}>
+        <PackageOpen size={19} aria-hidden="true" /><span>Product Studio</span>
+      </button>
       <button disabled={!bitmap} onClick={() => setLibrary("presets")}>
         <Sparkles size={19} />
         <span>Presets</span>
@@ -1204,7 +1213,13 @@ export function Editor({
         onClick={() => setLibrary("recipe")}
       >
         <ClipboardList size={19} />
-        <span>Recipe</span>
+        <span>Edit Recipe</span>
+      </button>
+      <button aria-label="History &amp; Snapshots" title="History &amp; Snapshots" onClick={() => setHistoryOpen(true)}>
+        <History size={19} aria-hidden="true" /><span>History</span>
+      </button>
+      <button aria-label="Checkpoints" title="Versions and checkpoints" onClick={() => setVersionsOpen(true)}>
+        <Milestone size={19} aria-hidden="true" /><span>Versions</span>
       </button>
     </>
   );
@@ -1232,7 +1247,7 @@ export function Editor({
       return;
     }
     resetFields(
-      tool === "Light" || mode === "Basic"
+      tool !== "Color" || mode === "Basic"
         ? fields[tool]
         : [
             ...{
@@ -1373,6 +1388,7 @@ export function Editor({
           {tools.map(({ name: toolName, icon: Icon }) => (
             <button
               key={toolName}
+              aria-pressed={tool === toolName && panel}
               className={tool === toolName ? "active" : ""}
               onClick={() => {
                 setTool(toolName);
@@ -1856,6 +1872,9 @@ export function Editor({
                   ))}
                 </div>
               )}
+              {tool === "Detail" && (
+                <p className="group-help">Sharpening follows Color bypass. Color is {disabledGroups.has("Color") ? "bypassed" : "enabled"}.</p>
+              )}
               {tool === "Color" && mode === "Basic" && (
                 <div className="wb-bar">
                   <button
@@ -2028,37 +2047,15 @@ export function Editor({
                               {label(key)}
                             </label>
                             <div>
-                              <input
-                                type="number"
-                                aria-label={`${label(key)} value`}
-                                min={
-                                  key === "exposure"
-                                    ? -3
-                                    : key === "sharpening"
-                                      ? 0
-                                      : -100
-                                }
+                              <AdjustmentNumber
+                                name={label(key)}
+                                min={key === "exposure" ? -3 : key === "sharpening" ? 0 : -100}
                                 max={key === "exposure" ? 3 : 100}
                                 step={key === "exposure" ? 0.05 : 1}
                                 value={edit.adjustments[key]}
-                                onFocus={begin}
-                                onBlur={end}
-                                onChange={(e) =>
-                                  setValue(
-                                    key,
-                                    Math.max(
-                                      key === "exposure"
-                                        ? -3
-                                        : key === "sharpening"
-                                          ? 0
-                                          : -100,
-                                      Math.min(
-                                        key === "exposure" ? 3 : 100,
-                                        Number(e.target.value),
-                                      ),
-                                    ),
-                                  )
-                                }
+                                begin={begin}
+                                end={end}
+                                change={(value) => setValue(key, value)}
                               />
                               <button
                                 className="mini-reset"
@@ -2212,21 +2209,6 @@ export function Editor({
                   </button>
                 </div>
                 <div className="quick-edit-actions">
-                  <button type="button" onClick={() => setHistoryOpen(true)}>
-                    History &amp; Snapshots
-                  </button>
-                  <button type="button" onClick={() => setVersionsOpen(true)}>
-                    Checkpoints
-                  </button>
-                </div>
-                <div className="quick-edit-actions">
-                  <button
-                    type="button"
-                    disabled={!bitmap}
-                    onClick={() => setProductStudioOpen(true)}
-                  >
-                    Product Studio
-                  </button>
                   <button
                     type="button"
                     disabled={!bitmap}
@@ -2257,7 +2239,7 @@ export function Editor({
                   <ClipboardPaste size={13} aria-hidden="true" /> Paste edits
                 </button>
               </div>
-              <button onClick={() => commit(initialEdit())}>
+              <button className="danger" title="Reset all edits (Undo available)" onClick={() => commit(initialEdit())}>
                 Reset all edits
               </button>
             </div>
@@ -2268,10 +2250,12 @@ export function Editor({
         {tools.map(({ name: toolName, icon: Icon }) => (
           <button
             key={toolName}
+              aria-pressed={tool === toolName && panel}
             className={tool === toolName ? "active" : ""}
             onClick={() => {
               setTool(toolName);
               setPanel(true);
+              if (toolName !== "Color") setPickingWb(false);
             }}
           >
             <Icon size={19} aria-hidden="true" />

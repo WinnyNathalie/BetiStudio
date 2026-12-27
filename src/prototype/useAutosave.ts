@@ -65,9 +65,12 @@ export function useAutosave(session: Session) {
     return pending.current;
   }
   function change(patch: { edit?: Edit; name?: string; thumbnail?: string }) {
+    // A thumbnail-only refresh after a successful save has no recoverable
+    // changes. A reload during its transaction must not resurrect an old edit.
+    const needsDraft = dirty.current || patch.edit !== undefined || patch.name !== undefined;
     latest.current = { ...latest.current, ...patch };
     dirty.current = true;
-    writeDraft();
+    if (needsDraft) writeDraft();
     void flush();
   }
   function writeDraft() {

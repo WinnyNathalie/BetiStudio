@@ -186,7 +186,6 @@ try {
     await editor.goto(server.resolvedUrls.local[0] + "#project=" + id);
     const button = (name) => editor.getByRole("button", { name, exact: true });
     await editor.getByLabel("Project name").fill("Edited");
-    await editor.getByText("More studio tools", { exact: true }).click();
     await button("History & Snapshots").click();
     await editor.getByRole("tab", { name: /^Snapshots/ }).click();
     await button("Save snapshot").click();
