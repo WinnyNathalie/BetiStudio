@@ -44,3 +44,48 @@ Standard commands and node check-NAME.mjs for shell profiles batch batch-variant
 ## F
 
 Standard gates and 19/19 browser scripts passed twice. Ran node check-NAME.mjs for shell editor workflows features stability offline recovery-metadata tabs storage migration integrity backup trash-history workspace brand product visual batch-variants recipes. F2 adds denied persistence, unavailable estimate, nested help reachability. Font weights 500, 600, 700 each survived close and reopen. F2/ includes narrow Settings, Help, backup and kit captures.
+
+## G · cumulative
+
+Final production code rerun G3. All four standard commands above passed, 137 tests in 28 files. All 30 root scripts passed, zero skips. R1–R9 covered collectively per the 10A mapping. Exact invocations below, with at most two concurrent scripts on this machine.
+
+```powershell
+node check-advanced.mjs
+node check-backup.mjs
+node check-batch-variants.mjs
+node check-batch.mjs
+node check-brand.mjs
+node check-brush.mjs
+node check-color.mjs
+node check-detail.mjs
+node check-editor.mjs
+node check-features.mjs
+node check-feedback.mjs
+node check-integrity.mjs
+node check-migration.mjs
+node check-native.mjs
+node check-offline.mjs
+node check-parity.mjs
+node check-product.mjs
+node check-profiles.mjs
+node check-recipes.mjs
+node check-recovery-metadata.mjs
+node check-rendering.mjs
+node check-shell.mjs
+node check-stability.mjs
+node check-storage.mjs
+node check-tabs.mjs
+node check-trash-history.mjs
+node check-visual.mjs
+node check-worker.mjs
+node check-workflows.mjs
+node check-workspace.mjs
+```
+
+Separately run `node scripts/verify-phase10.mjs` with Chrome and port 4984 available. Optional BETI_BASE_DIST and BETI_CAPTURE are documented in [performance](PERFORMANCE_COMPARISON.md) and [evidence](VISUAL_EVIDENCE_INDEX.md). This production probe checks downloaded Original, shortcuts, focus, editor dialogs, batch strength and filtering, composed product preview and scaled CSS viewport equivalents. Native zoom remains manual.
+
+The initial paired run used an ambiguous Long edge locator. Targeted the exact combobox and kept dimension assertions. Tab from Help escaped the document. Added boundary wrapping and repeated both directions. Review also found Settings layout leaking to secondary dialogs. Limited its grid to Settings and checked scroll reachability at 375 and 1280. No failing cases removed. Reruns passed. Selector changes in prior gates follow moved controls and newly separated modes.
+
+Worker real, runtime, blocked and missing paths passed. PNG/JPEG/WebP solid probe maximum channel errors 0/1/3. Eight parity cases matched exactly. Branding and frame coverage included 48 cases and nine styles. See [workflow checks](WORKFLOW_VERIFICATION.md) for actual downloads, archive errors, restore and negative controls.
+
+Operational notices included Vite dependency re-optimization, Vitest parallel execution advice and Git LF/CRLF conversion on Windows. No unresolved automated gate failure. Local tests do not establish physical device, native zoom, assistive technology or owner acceptance.

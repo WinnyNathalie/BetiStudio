@@ -374,3 +374,7 @@ Siapkan sumber Cover dengan kaleng bulat tertutup. Untuk Detail, gunakan foto ka
 - Nama pemilik dan tanggal — ____
 
 Tinjau setiap kegagalan dan hambatan sebelum mengambil keputusan. Persetujuan UAT tidak otomatis mengizinkan penggabungan, publikasi atau deployment.
+
+## Tambahan 10G
+
+Pertahankan semua kasus di atas. Gunakan [lembar uji 10G](design/phase-10-implementation/OWNER_UAT_CHECKLIST.md) beserta [panduan 17 latihan](design/phase-10-implementation/PRODUCT_LEARNING.md) untuk jalur alat terbaru.

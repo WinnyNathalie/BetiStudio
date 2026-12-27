@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-27
 
+## Phase 10B-10G review
+
+[Draft PR #11](https://github.com/WinnyNathalie/BetiStudio/pull/11) on the Phase 10A design branch. [Handoff, checkpoints and owner UAT](design/phase-10-implementation/FINAL_HANDOFF.md). Independent review pending. No merge or deployment.
+
 ## Branch Topology
 
 - `origin/main` (`241f680`): untouched production baseline (no direct commits, no merges, no production deploy).

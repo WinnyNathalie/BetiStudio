@@ -338,7 +338,7 @@ export function SettingsDialog({
   return (
     <dialog
       ref={dialog}
-      className="looks-dialog settings-dialog"
+      className="looks-dialog settings-dialog settings-workspace"
       aria-label="Settings"
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
