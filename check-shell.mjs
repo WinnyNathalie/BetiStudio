@@ -88,6 +88,14 @@ try {
   await page.getByLabel("Exposure value").waitFor();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.locator(".stage canvas").first().waitFor();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await snap("mobile-tools");
+  expect(
+    await page
+      .locator(".mobile-tools button")
+      .evaluateAll((els) => els.every((el) => el.clientWidth >= 64)),
+  ).toBeTruthy();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await snap("light");
   const sample = () =>
     page
@@ -171,6 +179,28 @@ try {
   await click("Light");
   await click("Export photo");
   await page.locator("dialog[open] img").first().waitFor();
+  await expect(page.getByRole("dialog").getByRole("status")).toContainText(
+    "Downscaled",
+  );
+  for (const [width, height] of [
+    [1280, 720],
+    [853, 480],
+    [375, 812],
+    [1366, 768],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(button("Download")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".delivery")).toBeInViewport({ ratio: 1 });
+    await snap("export-" + width);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await click("Multi-size ZIP");
+  await expect(button("Export 3 sizes as ZIP")).toBeInViewport({ ratio: 1 });
+  await snap("multi-size");
+  await click("Single photo");
   await snap("export");
   await page.keyboard.press("Escape");
   await click("Back to Home");

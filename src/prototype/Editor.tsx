@@ -1015,6 +1015,10 @@ export function Editor({
       : `${filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "betistudio"}.${ext}`;
     return { blob: encoded.blob, safeName };
   }
+  const zipPattern = customFilename || filename.includes("{")
+            ? filename
+            : "{project}-{width}x{height}";
+  const zipArchive = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
   async function handleExportMultiSize(profiles: ExportProfile[]) {
     if (!bitmap || busy || !profiles.length) return;
     const token = ++exportToken.current;
@@ -1031,10 +1035,7 @@ export function Editor({
         format,
         quality,
         targetBytes: targetSizeKB > 0 ? targetSizeKB * 1024 : null,
-        namingTemplate:
-          customFilename || filename.includes("{")
-            ? filename
-            : "{project}-{width}x{height}",
+        namingTemplate: zipPattern,
         brand: applyBrand && hasBrandContent(brandKit) ? brandKit : null,
         logoImage,
         signal: abort.signal,
@@ -1054,7 +1055,7 @@ export function Editor({
       const url = URL.createObjectURL(res.blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${(name.trim() || "betistudio").replace(/[\\/:*?"<>|]/g, "-")}-sizes.zip`;
+      a.download = zipArchive;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       if (res.failed.length || res.results.some((r) => r.exceedsTarget)) {
@@ -2511,6 +2512,8 @@ export function Editor({
           crop={crop}
           exportPreviewUrl={exportPreviewUrl}
           filename={filename}
+          zipPattern={zipPattern}
+          zipArchive={zipArchive}
           format={format}
           size={size}
           longEdge={longEdge}
@@ -2533,6 +2536,7 @@ export function Editor({
           )}
           busy={busy}
           progressLabel={exportProgress || error}
+          clearResult={() => { setExportProgress(""); setError(""); }}
           canShareFiles={canShareFiles}
           targetSizeKB={targetSizeKB}
           onTargetSizeKBChange={setTargetSizeKB}

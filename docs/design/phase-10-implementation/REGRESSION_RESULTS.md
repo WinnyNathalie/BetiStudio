@@ -36,3 +36,7 @@ C2 passed lint, typecheck, 137 unit tests, production build and 21/21 browser sc
 ## D
 
 Standard gates and node check-NAME.mjs for shell advanced recipes color offline feedback rendering worker parity native brush editor detail workflows features passed initially. Post-review D2 typecheck found a missing annotation type. Reused typeof edit. D3 passed all four standard commands and 16/16 scripts including the above plus recovery-metadata. D3/ captures drawer and Masking in addition to shell. No tests skipped.
+
+## E
+
+Standard commands and node check-NAME.mjs for shell profiles batch batch-variants product brand visual workspace rendering workflows stability features backup passed. E2 repeated them plus brush and color, 15/15 passed. ZIP cancellation and retry yielded exactly one download. Negative controls detected wrong name and dimensions (8105 and 10194 pixels). Five Cover exports, ten Detail archive entries and two clean individual JPEGs passed. E2/ covers the Download button and whole dialog at seven viewport sizes including 853 × 480, plus multi-size and mobile rail.

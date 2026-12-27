@@ -140,7 +140,11 @@ try {
       .locator("input[accept^=image]")
       .setInputFiles("public/icon-192.png");
     await button("Export photo").click();
-    await page.getByText("Target file size & multi-size ZIP").click();
+    await button("Multi-size ZIP").click();
+    await expect(button("Download")).toHaveCount(0);
+    await button("Single photo").click();
+    await expect(button("Download")).toBeVisible();
+    await button("Multi-size ZIP").click();
     const zip = button("Export 3 sizes as ZIP");
     let downloads = 0;
     page.on("download", () => downloads++);

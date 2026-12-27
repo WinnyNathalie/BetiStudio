@@ -196,7 +196,7 @@ export function ProductStudioDialog({
   return (
     <dialog
       ref={dialog}
-      className="looks-dialog brand-dialog"
+      className="looks-dialog brand-dialog product-workspace"
       aria-label="Product Template Studio"
       onCancel={onClose}
       onClick={(e) => {
@@ -230,6 +230,13 @@ export function ProductStudioDialog({
               ))}
             </select>
           </label>
+          <p className="group-help">
+            {isDetail(active)
+              ? "Detail: clean composition without captions."
+              : active.textLayers.length
+                ? "Cover: check the name and dimensions before export."
+                : "Composition without text layers."}
+          </p>
           <div className="org-toolbar">
             <button
               type="button"
@@ -282,6 +289,11 @@ export function ProductStudioDialog({
                   persist(rest, rest[0].id);
                 }}
               />
+              <h3>Background and placement</h3>
+              <p>
+                Center aligns the image. Adjust position manually for off-center
+                products.
+              </p>
               <label>
                 Background color
                 <div className="org-toolbar">
@@ -352,6 +364,10 @@ export function ProductStudioDialog({
                 />
               </label>
 
+              <p>
+                Color cleanup can change silver reflections and shadows. Check
+                the preview before exporting.
+              </p>
               <details className="backup-option">
                 <summary>
                   Background cleanup (threshold + center protect)
