@@ -1,3 +1,4 @@
+import { androidPhotos, PhotoSources, type PhotoSource } from "./PhotoSources";
 import { sampleCanvasColor } from "../colorInspector";
 import { PointCurve } from "./editor/PointCurve";
 import { createRenderClient } from "../renderClient";
@@ -161,7 +162,7 @@ export function Editor({
 }: {
   session: Session;
   onBack: () => void;
-  onImport: () => void;
+  onImport: (source?: PhotoSource) => void;
 }) {
   const [mode, setMode] = useState<(typeof colorModes)[number]>("Basic");
   const [library, setLibrary] = useState<"recipe" | "presets" | null>(null);
@@ -2115,6 +2116,11 @@ export function Editor({
               )}
               <details className="backup-option" style={{ marginTop: 12 }}>
                 <summary>More studio tools</summary>
+                {androidPhotos && (
+                  <PhotoSources
+                    pick={(source) => void autosave.leave(() => onImport(source))}
+                  />
+                )}
                 <div className="quick-edit-actions">
                   {(["inspect", "heal", "clone"] as const).map((m) => (
                     <button

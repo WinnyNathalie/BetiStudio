@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { androidPhotos, photoAccept, PhotoSources, pickPhoto } from "./PhotoSources";
 import { Images, X, Download, Plus } from "lucide-react";
 import {
   applyBatch,
@@ -207,9 +208,16 @@ export function Batch({
   const logoImage = useLogoImage(brandKit.logoDataUrl);
   const [dragging, setDragging] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
+  const [fileNotice, setFileNotice] = useState("");
   function addFileList(list: FileList | null) {
-    const allowed = Array.from(list ?? []).filter((f) =>
+    if (!list?.length) return;
+    const allowed = Array.from(list).filter((f) =>
       ["image/jpeg", "image/png", "image/webp"].includes(f.type),
+    );
+    setFileNotice(
+      allowed.length < list.length
+        ? "Unsupported files skipped. Choose JPEG, PNG or WebP photos."
+        : "",
     );
     if (!allowed.length) return;
     const files = allowed.map((file) => ({
@@ -433,21 +441,27 @@ export function Batch({
             >
               <div className="batch-heading">
                 <h3>Photos ({photos.length})</h3>
-                <button
-                  className="button"
-                  onClick={() => input.current?.click()}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  Add photos
-                </button>
+                {!androidPhotos && (
+                  <button
+                    className="button"
+                    onClick={() => pickPhoto(input.current, "gallery", true)}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Add photos
+                  </button>
+                )}
               </div>
+              {androidPhotos && (
+                <PhotoSources pick={(source) => pickPhoto(input.current, source, true)} />
+              )}
+              {fileNotice && <p role="alert">{fileNotice}</p>}
               <input
                 hidden
                 ref={input}
                 type="file"
                 aria-label="Batch files"
                 multiple
-                accept="image/jpeg,image/png,image/webp"
+                accept={photoAccept}
                 onChange={(e) => {
                   addFileList(e.target.files);
                   e.target.value = "";
@@ -478,7 +492,7 @@ export function Batch({
                 <button
                   type="button"
                   className={"batch-empty" + (dragging ? " is-dragging" : "")}
-                  onClick={() => input.current?.click()}
+                  onClick={() => pickPhoto(input.current, "gallery", true)}
                 >
                   <Images size={34} aria-hidden="true" />
                   <strong>Add or drop photos to preview your look</strong>

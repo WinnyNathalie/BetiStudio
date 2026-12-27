@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
+import { androidPhotos, photoAccept, PhotoSources, pickPhoto, type PhotoSource } from "./PhotoSources";
 import { Offline } from "./Offline";
 import { SettingsDialog } from "./SettingsDialog";
 import { BrandKitDialog } from "./BrandKitDialog";
@@ -93,7 +94,7 @@ type LibraryProps = {
   folders: Folder[];
   refresh: () => void;
   open: (id: string) => void;
-  importPhoto: (preset?: Look["adjustments"]) => void;
+  importPhoto: (preset?: Look["adjustments"], source?: PhotoSource) => void;
   remove: (item: Project) => void;
   restore: (file: File) => void;
   dropFiles: (files: FileList) => void;
@@ -139,6 +140,12 @@ function HomeView({
   dropFiles,
 }: LibraryProps) {
   const [batch, setBatch] = useState(false);
+  const batchAction = (
+    <button className="button" onClick={() => setBatch(true)}>
+      <Images size={17} aria-hidden="true" />
+      Batch edit
+    </button>
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [brandOpen, setBrandOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -622,13 +629,18 @@ function HomeView({
           <div className="action-row">
             <h2>Start editing</h2>
             <div className="start-actions">
-              <button className="button primary" onClick={() => importPhoto()}>
-                <Plus size={17} aria-hidden="true" /> Edit photo
-              </button>
-              <button className="button" onClick={() => setBatch(true)}>
-                <Images size={17} aria-hidden="true" />
-                Batch edit
-              </button>
+              {androidPhotos ? (
+                <PhotoSources pick={(source) => importPhoto(undefined, source)}>
+                  {batchAction}
+                </PhotoSources>
+              ) : (
+                <>
+                  <button className="button primary" onClick={() => importPhoto()}>
+                    <Plus size={17} aria-hidden="true" /> Edit photo
+                  </button>
+                  {batchAction}
+                </>
+              )}
               <input
                 hidden
                 ref={picker}
@@ -1013,7 +1025,7 @@ function HomeView({
                     <Plus size={20} aria-hidden="true" />
                   </span>
                   <strong>Import photo</strong>
-                  <small>Drop, paste (Ctrl+V), or browse</small>
+                  <small>{androidPhotos ? "Open gallery" : "Drop, paste (Ctrl+V), or browse"}</small>
                 </button>
               )}
             </div>
@@ -1195,9 +1207,9 @@ export function Prototype() {
       setError("Could not move this project to Recycle Bin.");
     }
   }
-  const importPhoto = (preset?: Look["adjustments"]) => {
+  const importPhoto = (preset?: Look["adjustments"], source?: PhotoSource) => {
     pendingPreset.current = preset;
-    input.current?.click();
+    pickPhoto(input.current, source);
   };
   const dropFiles = (files: FileList) => {
     const first = files[0];
@@ -1230,7 +1242,7 @@ export function Prototype() {
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={photoAccept}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -1255,7 +1267,7 @@ export function Prototype() {
             key={session.project.id}
             session={session}
             onBack={home}
-            onImport={importPhoto}
+            onImport={(source) => importPhoto(undefined, source)}
           />
         </Suspense>
       ) : (
