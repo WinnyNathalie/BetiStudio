@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "fix/phase-09f-1-final-remediation": false
+    }
+  },
   "headers": [
     {
       "source": "/sw.js",
