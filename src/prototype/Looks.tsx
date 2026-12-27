@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { liveQuery } from "dexie";
 import { X, Star } from "lucide-react";
@@ -137,11 +138,7 @@ export function Looks({
   const recentLooks = recentIds
     .map((rid) => list.find((item) => item.id === rid))
     .filter((item): item is Look => Boolean(item));
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
+  useStudioDialog(dialog);
   const selected = list.find((item) => item.id === id);
   const parsed = useMemo(() => {
     if (!raw.trim()) return null;

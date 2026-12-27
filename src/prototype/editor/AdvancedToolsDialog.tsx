@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useStudioDialog } from "../useStudioDialog";
+import { useRef, useState } from "react";
 import { Sliders, Trash2, Upload, X } from "lucide-react";
 import type { Edit } from "../../engine";
 import { parseCubeLut } from "../../lut";
@@ -21,13 +22,7 @@ export function AdvancedToolsDialog({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   const denoise = edit.denoise ?? { luminance: 0, color: 0, detail: 50 };
   const perspective = edit.perspective ?? {

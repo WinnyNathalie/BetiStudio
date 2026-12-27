@@ -57,7 +57,7 @@ import {
   CircleHelp,
   FolderOpen,
   Home,
-  ImagePlus,
+  PackageOpen,
   Layers2,
   Trash2,
   Plus,
@@ -93,7 +93,7 @@ type LibraryProps = {
   folders: Folder[];
   refresh: () => void;
   open: (id: string) => void;
-  importPhoto: (preset?: Look["adjustments"]) => void;
+  importPhoto: (preset?: Look["adjustments"], studio?: boolean) => void;
   remove: (item: Project) => void;
   restore: (file: File) => void;
   dropFiles: (files: FileList) => void;
@@ -290,7 +290,7 @@ function HomeView({
     if (!selectedIds.length) return;
     if (
       !window.confirm(
-        `Move ${selectedIds.length} selected project${selectedIds.length === 1 ? "" : "s"} to the Recycle Bin?`,
+        `Move ${selectedIds.length} selected project${selectedIds.length === 1 ? "" : "s"} to Trash?`,
       )
     )
       return;
@@ -315,7 +315,7 @@ function HomeView({
     setWarning("");
     try {
       if (!(await removeProject(item)))
-        setWarning("This project changed or left the Recycle Bin. Nothing was deleted.");
+        setWarning("This project changed or left Trash. Nothing was deleted.");
       refresh();
     } catch (e) {
       setWarning(storageError(e));
@@ -326,12 +326,17 @@ function HomeView({
     if (!trashed.length) return;
     if (
       !window.confirm(
-        `Permanently delete all ${trashed.length} project${trashed.length === 1 ? "" : "s"} in the Recycle Bin? This cannot be undone.`,
+        `Permanently delete all ${trashed.length} project${trashed.length === 1 ? "" : "s"} in Trash? This cannot be undone.`,
       )
     )
       return;
-    await emptyRecycleBin();
-    refresh();
+    try {
+      const removed = await emptyRecycleBin(trashed);
+      setWarning(removed === trashed.length ? "" : "Trash changed in another tab. Nothing was deleted. Review the updated list.");
+      refresh();
+    } catch (e) {
+      setWarning(storageError(e));
+    }
   }
 
   const [library, setLibrary] = useState<Look | "presets" | null>(null);
@@ -346,7 +351,7 @@ function HomeView({
       item.name.toLowerCase().includes(q) ||
       (item.tags ?? []).some((t) => t.toLowerCase().includes(q));
     if (!matchesQuery) return false;
-    if (inTrash) return true;
+    if (inTrash || !all) return true;
     if (favoritesOnly && !item.favorite) return false;
     if (tagFilter && !(item.tags ?? []).includes(tagFilter)) return false;
     if (folderFilter === "unassigned" && item.folderId) return false;
@@ -365,8 +370,10 @@ function HomeView({
   const renderNav = (mobile = false) => (
     <>
       <button
+        aria-current={view === "home" ? "page" : undefined}
         className={"nav-item " + (view === "home" ? "active" : "")}
         onClick={() => {
+          setWarning("");
           setView("home");
           setQuery("");
           setFolderFilter("all");
@@ -380,8 +387,11 @@ function HomeView({
         Home
       </button>
       <button
+        aria-current={view === "projects" ? "page" : undefined}
         className={"nav-item " + (view === "projects" ? "active" : "")}
         onClick={() => {
+          if (inTrash) setQuery("");
+          setWarning("");
           setView("projects");
           setSelectMode(false);
           setSelectedIds([]);
@@ -391,9 +401,12 @@ function HomeView({
         Projects
       </button>
       <button
+        aria-current={view === "trash" ? "page" : undefined}
         className={"nav-item " + (view === "trash" ? "active" : "")}
         onClick={() => {
           setView("trash");
+          setQuery("");
+          setWarning("");
           setSelectMode(false);
           setSelectedIds([]);
         }}
@@ -401,7 +414,7 @@ function HomeView({
         <Trash2 size={17} aria-hidden="true" />
         Trash
         {trashed.length > 0 && (
-          <span className="nav-badge">{trashed.length}</span>
+          <span aria-hidden="true" className="nav-badge">{trashed.length}</span>
         )}
       </button>
       <button className="nav-item" onClick={() => setLibrary("presets")}>
@@ -496,7 +509,7 @@ function HomeView({
         </div>
       )}
       {batch && (
-        <Suspense fallback={<div className="loading-project">Opening...</div>}>
+        <Suspense fallback={<div role="status" className="loading-project">Opening...</div>}>
           <Batch
             projects={items}
             close={(saved) => {
@@ -544,11 +557,6 @@ function HomeView({
           </div>
           <div className="side-divider" />
           <nav aria-label="Primary">{renderNav(false)}</nav>
-          <div className="side-divider" />
-          <button className="nav-item" onClick={() => importPhoto()}>
-            <ImagePlus size={17} aria-hidden="true" />
-            Import photo
-          </button>
         </div>
         <div className="sidebar-bottom">
           <div className="side-divider" />
@@ -564,7 +572,7 @@ function HomeView({
             <Mark />
             <strong>BetiStudio</strong>
           </div>
-          <h1>{inTrash ? "Recycle Bin" : all ? "Projects" : "Home"}</h1>
+          <h1>{inTrash ? "Trash" : all ? "Projects" : "Home"}</h1>
           <div className="home-header-tools">
             <label className="project-search">
               <Search size={16} aria-hidden="true" />
@@ -573,7 +581,7 @@ function HomeView({
                 placeholder="Search projects"
                 aria-label="Search projects"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setSelectedIds([]); }}
               />
             </label>
             <button
@@ -597,7 +605,7 @@ function HomeView({
               <div className="reminder-banner-actions">
                 <button
                   type="button"
-                  className="button primary"
+                  className="button"
                   onClick={() => setSettingsOpen(true)}
                 >
                   Open backup
@@ -619,12 +627,22 @@ function HomeView({
               </div>
             </div>
           )}
-          <div className="action-row">
-            <h2>Start editing</h2>
+          {inTrash ? (
+            <p className="library-note">Restore projects here or permanently delete them and their original photos. Trash is only emptied manually.</p>
+          ) : <div className="action-row">
+            <div>
+              <h2>{all ? "Project library" : "Start editing"}</h2>
+              <p className="library-note">{all ? "Organize by folder, favorite or tag." : "Drop a photo here or paste from your clipboard."}</p>
+            </div>
             <div className="start-actions">
               <button className="button primary" onClick={() => importPhoto()}>
                 <Plus size={17} aria-hidden="true" /> Edit photo
               </button>
+              {!all && (
+                <button className="button" onClick={() => importPhoto(undefined, true)}>
+                  <PackageOpen size={17} aria-hidden="true" /> Product Studio
+                </button>
+              )}
               <button className="button" onClick={() => setBatch(true)}>
                 <Images size={17} aria-hidden="true" />
                 Batch edit
@@ -642,12 +660,12 @@ function HomeView({
                 }}
               />
             </div>
-          </div>
+          </div>}
           <section className="home-section">
             <div className="section-heading">
               <h2>
                 {inTrash
-                  ? "Recycle Bin"
+                  ? "Trash"
                   : query
                     ? "Search results"
                     : all
@@ -660,10 +678,12 @@ function HomeView({
                   trashed.length > 0 && (
                     <button
                       type="button"
-                      className="text-action"
+                      className="text-action danger"
+                      disabled={!!query.trim()}
+                      title="Clear search before emptying all of Trash"
                       onClick={() => void handleEmptyTrash()}
                     >
-                      <Trash2 size={14} aria-hidden="true" /> Empty Recycle Bin
+                      <Trash2 size={14} aria-hidden="true" /> Empty Trash
                     </button>
                   )
                 ) : (
@@ -700,12 +720,12 @@ function HomeView({
                 )}
               </div>
             </div>
-            {!inTrash && (all || folders.length > 0 || allTags.length > 0 || items.some((p) => p.favorite)) && (
+            {all && (
               <div className="org-toolbar" aria-label="Project organization">
                 <select
                   aria-label="Filter by folder"
                   value={folderFilter}
-                  onChange={(e) => setFolderFilter(e.target.value)}
+                  onChange={(e) => { setFolderFilter(e.target.value); setSelectedIds([]); }}
                 >
                   <option value="all">All folders ({items.length})</option>
                   <option value="unassigned">
@@ -755,7 +775,7 @@ function HomeView({
                   type="button"
                   className="org-chip"
                   aria-pressed={favoritesOnly}
-                  onClick={() => setFavoritesOnly((v) => !v)}
+                  onClick={() => { setFavoritesOnly((v) => !v); setSelectedIds([]); }}
                 >
                   <Star size={13} aria-hidden="true" /> Favorites
                 </button>
@@ -765,9 +785,7 @@ function HomeView({
                     type="button"
                     className="org-chip"
                     aria-pressed={tagFilter === tag}
-                    onClick={() =>
-                      setTagFilter((prev) => (prev === tag ? "" : tag))
-                    }
+                    onClick={() => { setTagFilter((prev) => (prev === tag ? "" : tag)); setSelectedIds([]); }}
                   >
                     <Tag size={12} aria-hidden="true" /> {tag}
                   </button>
@@ -780,7 +798,7 @@ function HomeView({
                 <button
                   type="button"
                   className="org-chip"
-                  onClick={() => setSelectedIds(filtered.map((p) => p.id))}
+                  onClick={() => setSelectedIds(visible.map((p) => p.id))}
                 >
                   Select all
                 </button>
@@ -842,6 +860,23 @@ function HomeView({
                 >
                   Move to Trash
                 </button>
+              </div>
+            )}
+            {!query && !filtered.length && (inTrash || all) && (
+              <div className="empty-search" role="status">
+                <p>{inTrash ? "Trash is empty. Deleted projects will appear here."
+                  : favoritesOnly ? "No favorites here. Star a project to find it here."
+                  : tagFilter ? "No projects match this tag."
+                  : folderFilter !== "all" ? "This folder is empty. Select projects in All folders to move them here."
+                  : "No projects yet. Choose Edit photo or restore a .beti backup."}</p>
+                {all && (favoritesOnly || tagFilter || folderFilter !== "all") && (
+                  <button className="button" onClick={() => {
+                    setFavoritesOnly(false);
+                    setFolderFilter("all");
+                    setTagFilter("");
+                    setSelectedIds([]);
+                  }}>Clear filters</button>
+                )}
               </div>
             )}
             {query && !filtered.length && (
@@ -993,7 +1028,7 @@ function HomeView({
                   </article>
                 );
               })}
-              {!inTrash && !query && !all && !items.some((i) => i.sample) && (
+              {!inTrash && !query && !all && !items.some((item) => item.sample) && (
                 <button className="project-card" onClick={() => open("sample")}>
                   <div className="project-image">
                     <img src={SAMPLE} alt="Sample landscape" />
@@ -1002,18 +1037,6 @@ function HomeView({
                   <div className="project-info">
                     <strong>Mountain light</strong>
                   </div>
-                </button>
-              )}
-              {!inTrash && !query && (
-                <button
-                  className="new-project"
-                  onClick={() => importPhoto()}
-                >
-                  <span>
-                    <Plus size={20} aria-hidden="true" />
-                  </span>
-                  <strong>Import photo</strong>
-                  <small>Drop, paste (Ctrl+V), or browse</small>
                 </button>
               )}
             </div>
@@ -1044,7 +1067,7 @@ function HomeView({
               </div>
             </section>
           )}
-          <Offline />
+          <Offline allowInstall={view === "home"} />
           <div className="home-footnote">
             <CircleHelp size={15} />
             Projects stay in this browser. Clearing site data or running out of
@@ -1067,6 +1090,8 @@ export function Prototype() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const input = useRef<HTMLInputElement>(null);
+  const [studioProject, setStudioProject] = useState<string>();
+  const pendingStudio = useRef(false);
   const pendingPreset = useRef<Look["adjustments"] | undefined>(undefined);
   async function loadLibrary() {
     const [active, deleted, folderList] = await Promise.all([
@@ -1080,6 +1105,7 @@ export function Prototype() {
   }
   async function home() {
     history.replaceState(null, "", location.pathname + location.search);
+    setStudioProject(undefined);
     setSession(null);
     setBusy(true);
     try {
@@ -1116,6 +1142,7 @@ export function Prototype() {
     id: string,
     file?: File,
     presetAdjustments?: Look["adjustments"],
+    studio = false,
   ) {
     setBusy(true);
     setError("");
@@ -1150,6 +1177,7 @@ export function Prototype() {
       if (next.project.revision)
         history.replaceState(null, "", "#project=" + next.project.id);
       else history.replaceState(null, "", location.pathname + location.search);
+      setStudioProject(studio ? next.project.id : undefined);
       setSession(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Cannot open this photo.");
@@ -1184,7 +1212,7 @@ export function Prototype() {
       !window.confirm(
         "Move " +
           item.name +
-          " to the Recycle Bin? You can restore it later from Trash.",
+          " to Trash? You can restore it later from Trash.",
       )
     )
       return;
@@ -1192,10 +1220,20 @@ export function Prototype() {
       await softDeleteProject(item.id);
       await home();
     } catch {
-      setError("Could not move this project to Recycle Bin.");
+      setError("Could not move this project to Trash.");
     }
   }
-  const importPhoto = (preset?: Look["adjustments"]) => {
+  useEffect(() => {
+    const picker = input.current;
+    function cancel() {
+      pendingStudio.current = false;
+      pendingPreset.current = undefined;
+    }
+    picker?.addEventListener("cancel", cancel);
+    return () => picker?.removeEventListener("cancel", cancel);
+  }, []);
+  const importPhoto = (preset?: Look["adjustments"], studio = false) => {
+    pendingStudio.current = studio;
     pendingPreset.current = preset;
     input.current?.click();
   };
@@ -1234,9 +1272,11 @@ export function Prototype() {
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
+          const studio = pendingStudio.current;
+          pendingStudio.current = false;
           const preset = pendingPreset.current;
           pendingPreset.current = undefined;
-          if (file) void open("", file, preset);
+          if (file) void open("", file, preset, studio);
           e.target.value = "";
         }}
       />
@@ -1250,10 +1290,11 @@ export function Prototype() {
       )}
       {busy && <div className="loading-project">Opening…</div>}
       {session ? (
-        <Suspense fallback={<div className="loading-project">Opening...</div>}>
+        <Suspense fallback={<div role="status" className="loading-project">Opening...</div>}>
           <Editor
             key={session.project.id}
             session={session}
+            initialStudio={studioProject === session.project.id}
             onBack={home}
             onImport={importPhoto}
           />

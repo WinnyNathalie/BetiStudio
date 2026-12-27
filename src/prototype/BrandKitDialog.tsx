@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Layers2, Plus, Trash2, Upload, X } from "lucide-react";
 import {
@@ -112,13 +113,7 @@ export function BrandKitDialog({
   const [error, setError] = useState("");
   const logoImage = useLogoImage(config.logoDataUrl);
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   useEffect(() => {
     const target = previewCanvas.current;

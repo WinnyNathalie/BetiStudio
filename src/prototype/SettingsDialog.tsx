@@ -1,7 +1,9 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import { Archive, Download, HardDrive, Settings2, Trash2, Upload, X } from "lucide-react";
 import {
   emptyRecycleBin,
+  listDeletedProjects,
   getStorageBreakdown,
   importPresetLibrary,
   looks,
@@ -58,13 +60,7 @@ export function SettingsDialog({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   useEffect(() => {
     let alive = true;
@@ -257,23 +253,22 @@ export function SettingsDialog({
   }
 
   async function handleEmptyTrash() {
-    if (
-      !window.confirm(
-        "Permanently delete all projects in the Recycle Bin? This cannot be undone.",
-      )
-    )
-      return;
     setError("");
     setNotice("");
     try {
-      const count = await emptyRecycleBin();
+      const confirmed = await listDeletedProjects();
+      if (!confirmed.length || !window.confirm(
+        "Permanently delete all projects in Trash (" + confirmed.length + ") and their originals? This cannot be undone.",
+      )) return;
+      const count = await emptyRecycleBin(confirmed);
       setBreakdown(await getStorageBreakdown());
       onWorkspaceChanged?.();
+      if (!count) { setError("Trash changed. Nothing was deleted. Review Trash and try again."); return; }
       setNotice(
         `Permanently deleted ${count} trashed project${count === 1 ? "" : "s"}.`,
       );
     } catch {
-      setError("Could not empty Recycle Bin.");
+      setError("Could not empty Trash.");
     }
   }
 
@@ -304,7 +299,7 @@ export function SettingsDialog({
             {(breakdown?.activeProjectCount ?? projectCount) === 1 ? "" : "s"} ·{" "}
             {customCount} custom preset{customCount === 1 ? "" : "s"}
             {breakdown && breakdown.trashedProjectCount > 0
-              ? ` · ${breakdown.trashedProjectCount} in Recycle Bin`
+              ? ` · ${breakdown.trashedProjectCount} in Trash`
               : ""}
           </p>
           <p>{usageText}</p>
@@ -317,7 +312,7 @@ export function SettingsDialog({
                 Thumbnails: {formatBytes(breakdown.activeThumbnailBytes)}
               </span>
               <span>
-                Recycle Bin: {formatBytes(breakdown.trashedBytes)}
+                Trash: {formatBytes(breakdown.trashedBytes)}
               </span>
               <span>
                 Presets &amp; versions:{" "}
@@ -335,7 +330,7 @@ export function SettingsDialog({
             )}
             {breakdown && breakdown.trashedProjectCount > 0 && (
               <button type="button" onClick={() => void handleEmptyTrash()}>
-                <Trash2 size={14} aria-hidden="true" /> Empty Recycle Bin
+                <Trash2 size={14} aria-hidden="true" /> Empty Trash
               </button>
             )}
           </div>

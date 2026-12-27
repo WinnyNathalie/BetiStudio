@@ -87,9 +87,14 @@ try {
       const other = await p.duplicateProject(id);
       await p.softDeleteProject(other.id);
     }, id);
+    const emptyConfirmed = (row) =>
+      a.evaluate((row) => window.store.emptyRecycleBin([row]), row);
+    expect(await emptyConfirmed(stale)).toBe(0);
     expect(await a.evaluate(() => window.store.emptyRecycleBin())).toBe(1);
     expect(await history()).toEqual(restored);
     const current = await trash();
+    expect(await emptyConfirmed(stale)).toBe(0);
+    expect(await emptyConfirmed({ ...current, generation: "stale" })).toBe(0);
     expect(await remove(stale)).toBe(false);
     expect(await remove({ ...current, generation: "stale" })).toBe(false);
     expect((await history()).snapshots).toEqual(original.snapshots);
@@ -202,6 +207,53 @@ try {
     console.log(
       "Editor snapshot, duplicate, checkpoint and automatic safety checkpoint passed",
     );
+
+    await a.evaluate(async (id) => {
+      const p = window.store;
+      for (let n = 0; n < 50; n++) {
+        const row = await p.duplicateProject(id);
+        await p.projectsTable.update(row.id, { name: "Fixture-" + n });
+      }
+    }, id);
+    const library = await context.newPage({
+      viewport: { width: 375, height: 812 },
+    });
+    await library.goto(server.resolvedUrls.local[0]);
+    await expect(library.locator("article.project-card")).toHaveCount(6);
+    await expect(library.getByAltText("Sample landscape")).toBeVisible();
+    await library.getByRole("button", { name: "Select", exact: true }).click();
+    await library
+      .getByRole("button", { name: "Select all", exact: true })
+      .click();
+    await expect(
+      library.getByText("6 selected", { exact: true }),
+    ).toBeVisible();
+    await library
+      .getByRole("button", { name: "Projects", exact: true })
+      .click();
+    const search = library.getByLabel("Search projects");
+    await search.fill("Fixture-");
+    await expect(library.locator("article.project-card")).toHaveCount(50);
+    await search.fill("Fixture-49");
+    await expect(library.locator("article.project-card")).toHaveCount(1);
+    library.once("dialog", (d) => d.accept());
+    await library
+      .getByRole("button", { name: "Delete Fixture-49", exact: true })
+      .click();
+    await expect(library.locator("article.project-card")).toHaveCount(0);
+    await library.getByRole("button", { name: /^Trash/ }).click();
+    await expect(search).toHaveValue("");
+    library.once("dialog", (d) => d.dismiss());
+    await library
+      .getByRole("button", { name: "Permanently delete Fixture-49" })
+      .click();
+    await library.getByRole("button", { name: "Restore Fixture-49" }).click();
+    await expect(library.getByText(/Trash is empty/)).toBeVisible();
+    await library
+      .getByRole("button", { name: "Projects", exact: true })
+      .click();
+    await search.fill("Fixture-");
+    await expect(library.locator("article.project-card")).toHaveCount(50);
   } finally {
     await browser.close();
   }

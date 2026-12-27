@@ -1,0 +1,122 @@
+import { chromium, expect } from "@playwright/test";
+import { preview } from "vite";
+import { mkdir } from "node:fs/promises";
+import process from "node:process";
+const dest = process.env.BETI_CAPTURE;
+
+const server = await preview({
+  preview: { host: "127.0.0.1", port: 4983, strictPort: true },
+});
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const click = (name) => button(name).click();
+  const snap = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    const spill = await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    );
+    expect(spill, name + " horizontal overflow").toBe(0);
+    if (dest)
+      await page.screenshot({ path: dest + "/" + name + ".jpg", quality: 76 });
+  };
+  if (dest) await mkdir(dest, { recursive: true });
+  await page.goto(server.resolvedUrls.local[0]);
+  await button("Edit photo").waitFor();
+  for (const [width, height] of [
+    [1280, 720],
+    [1366, 768],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+    [320, 720],
+    [375, 812],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(button("Edit photo")).toBeVisible();
+    await expect(button("Batch edit")).toBeVisible();
+    await expect(button("Projects")).toBeVisible();
+    if (width <= 375) {
+      const clipped = await page
+        .locator(".mobile-nav button")
+        .evaluateAll((nodes) =>
+          nodes
+            .filter(
+              (node) =>
+                node.scrollWidth > node.clientWidth ||
+                node.scrollHeight > node.clientHeight,
+            )
+            .map((node) => node.textContent),
+        );
+      expect(clipped).toEqual([]);
+    }
+    await page.waitForFunction(
+      () => {
+        const thumbs = [...document.querySelectorAll(".look-thumb")];
+        return thumbs.length === 4 && thumbs.every(c =>
+          c.width === 120 && c.height === 180 &&
+          c.getContext("2d").getImageData(5, 5, 1, 1).data[3] === 255);
+      },
+    );
+    await snap("home-" + width);
+  }
+  await click("Projects");
+  await snap("projects-empty");
+  await button("Trash").focus();
+  await page.keyboard.press("Enter");
+  await expect(button("Trash")).toHaveAttribute("aria-current", "page");
+  await expect(button("Edit photo")).toHaveCount(0);
+  await snap("trash-empty");
+  await click("Home");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const file = "public/sample/landscape.jpg";
+  const pick = async (name, path) => {
+    const chosen = page.waitForEvent("filechooser");
+    await click(name);
+    await (await chosen).setFiles(path);
+  };
+  {
+    await pick("Product Studio", []);
+    await expect(button("Edit photo")).toBeVisible();
+  }
+  await pick("Edit photo", file);
+  await page.getByLabel("Exposure value").waitFor();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.locator(".stage canvas").first().waitFor();
+  await snap("light");
+  await click("Export photo");
+  await page.locator("dialog[open] img").first().waitFor();
+  await snap("export");
+  await page.keyboard.press("Escape");
+  await click("Back to Home");
+  await click("Projects");
+  await expect(page.locator("article.project-card")).toHaveCount(1);
+  await snap("projects");
+  {
+    await page.getByLabel("Search projects").fill("unmatched");
+    await expect(button("Clear search")).toBeVisible();
+    await click("Clear search");
+    await click("Favorites");
+    await expect(button("Clear filters")).toBeVisible();
+    await click("Clear filters");
+    await click("Home");
+    await pick("Product Studio", file);
+    await expect(page.getByLabel("Product template preview")).toBeVisible();
+    await snap("studio");
+    await page.keyboard.press("Escape");
+    await expect(button("Back to Home")).toBeFocused();
+    await click("Back to Home");
+    await click("Projects");
+    await expect(page.locator("article.project-card")).toHaveCount(2);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await click("Settings");
+    await page.locator("dialog[open]").waitFor();
+    await page.keyboard.press("Escape");
+    await expect(button("Settings")).toBeFocused();
+  }
+  console.log("Shell checks passed");
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

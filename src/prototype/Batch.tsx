@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Images, X, Download, Plus } from "lucide-react";
 import {
@@ -219,14 +220,8 @@ export function Batch({
     }));
     setPhotos((prev) => [...prev, ...files]);
   }
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => {
-      controller.current?.abort();
-      el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
+  useEffect(() => () => controller.current?.abort(), []);
   const parsed = useMemo(() => {
     if (!recipe || !raw.trim()) return;
     try {

@@ -81,7 +81,7 @@ async function install() {
     /* Browser menu instructions remain available. */
   }
 }
-export function Offline() {
+export function Offline({ allowInstall }: { allowInstall: boolean }) {
   useSyncExternalStore(subscribe, snapshot);
   if (!import.meta.env.PROD) return null;
   const Icon = status === unavailable ? CloudOff : CloudCheck;
@@ -97,7 +97,7 @@ export function Offline() {
           Update ready · Reload
         </button>
       )}
-      {!installed &&
+      {allowInstall && !installed &&
         status === ready &&
         (promptEvent ? (
           <button className="button" onClick={install}>

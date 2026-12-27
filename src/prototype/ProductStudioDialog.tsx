@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import {
   Copy,
@@ -68,13 +69,7 @@ export function ProductStudioDialog({
   const palette = brandKit.palette;
   const logoImage = useLogoImage(brandKit.logoDataUrl);
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   const cleanup = active.cleanup ?? defaultBackgroundCleanup;
   const setCleanup = (cleanup: BackgroundCleanupConfig) =>

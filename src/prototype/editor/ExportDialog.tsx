@@ -1,5 +1,6 @@
+import { useStudioDialog } from "../useStudioDialog";
 import { loadBrandKits } from "../../brandKits";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { outputSize } from "../../engine";
 import { Share2 } from "lucide-react";
 import {
@@ -112,13 +113,7 @@ export function ExportDialog({
   ]);
 
   const [kits] = useState(loadBrandKits);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, []);
+  useStudioDialog(dialogRef);
 
   return (
     <dialog

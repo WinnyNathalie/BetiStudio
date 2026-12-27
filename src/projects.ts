@@ -249,7 +249,7 @@ export function removeProject(expected: Project) {
   );
 }
 
-export async function emptyRecycleBin(): Promise<number> {
+export async function emptyRecycleBin(expected?: readonly Project[]): Promise<number> {
   return db.transaction(
     "rw",
     projectsTable,
@@ -258,6 +258,14 @@ export async function emptyRecycleBin(): Promise<number> {
     snapshotsTable,
     async () => {
       const trashed = await listDeletedProjects();
+      // A confirmation only covers the exact records the user saw.
+      if (expected) {
+        const confirmed = new Map(expected.map((item) => [item.id, item]));
+        if (trashed.length !== confirmed.size || trashed.some((item) => {
+          const before = confirmed.get(item.id);
+          return !before?.deletedAt || !matchesProject(item, before);
+        })) return 0;
+      }
       for (const item of trashed) await deleteProjectRecords(item.id);
       return trashed.length;
     },

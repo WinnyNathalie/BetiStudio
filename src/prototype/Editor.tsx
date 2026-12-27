@@ -160,10 +160,12 @@ function IconButton({
   );
 }
 export function Editor({
+  initialStudio,
   session,
   onBack,
   onImport,
 }: {
+  initialStudio: boolean;
   session: Session;
   onBack: () => void;
   onImport: () => void;
@@ -215,7 +217,7 @@ export function Editor({
     [targetSizeKB, setTargetSizeKB] = useState<number>(0),
     [exportProgress, setExportProgress] = useState(""),
     [helpOpen, setHelpOpen] = useState(false),
-    [productStudioOpen, setProductStudioOpen] = useState(false),
+    [productStudioOpen, setProductStudioOpen] = useState(initialStudio),
     [advancedToolsOpen, setAdvancedToolsOpen] = useState(false),
     [versionsOpen, setVersionsOpen] = useState(false),
     [historyOpen, setHistoryOpen] = useState(false),
@@ -2287,7 +2289,13 @@ export function Editor({
           bitmap={bitmap}
           edit={effectiveEdit}
           projectName={name}
-          onClose={() => setProductStudioOpen(false)}
+          onClose={() => {
+            setProductStudioOpen(false);
+            if (initialStudio) requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                document.querySelector<HTMLElement>(".editor-bar .icon-btn")?.focus();
+            });
+          }}
         />
       )}
       {advancedToolsOpen && (

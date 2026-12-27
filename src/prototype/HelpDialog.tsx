@@ -1,3 +1,4 @@
+import { useStudioDialog } from "./useStudioDialog";
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp, Keyboard, MousePointerClick, RotateCcw, ShieldCheck, Sparkles, X } from "lucide-react";
 import {
@@ -19,13 +20,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
   const [capturing, setCapturing] = useState<ShortcutAction | null>(null);
   const [shortcutMsg, setShortcutMsg] = useState("");
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => {
-      if (el?.open) el.close();
-    };
-  }, []);
+  useStudioDialog(dialog);
 
   useEffect(() => {
     if (!capturing) return;
