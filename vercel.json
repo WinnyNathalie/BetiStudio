@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "fix/phase-09f-1-final-remediation": false
+      "fix/phase-09f-1-final-remediation": false,
+      "design/phase-10a-uiux-foundation": false
     }
   },
   "headers": [
